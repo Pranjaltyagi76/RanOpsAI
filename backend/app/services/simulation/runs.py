@@ -4,17 +4,22 @@ import logging
 import secrets
 import time
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.enums import JobStatus
+from app.core.enums import FaultSeverity, JobStatus
 from app.core.errors import AppError, NotFoundError
 from app.core.seeds import VISITOR_SEEDS
 from app.core.versions import SIM_VERSION
 from app.models.public import SimulationRun, Topology
+from app.services.evaluation import writer
+from app.services.faults.injector import FaultConfig, inject
+from app.services.faults.scenarios import SCENARIOS_BY_ID
+from app.services.faults.templates import TEMPLATES
 from app.services.jobs.runner import JobRunner
 from app.services.simulation import telemetry
 from app.services.simulation.generator import SimComponent, SimTopology, generate_normal
@@ -27,11 +32,25 @@ INTERVAL_SECONDS = 60
 DEFAULT_POINTS = 360
 WARMUP_POINTS = 180
 DEFAULT_FAULT_POINTS = 60
+MIN_FAULT_POINTS = 10
+MAX_FAULT_POINTS = 180
 # Shortest run that still fits the warm-up and a default fault window.
 MIN_POINTS = WARMUP_POINTS + DEFAULT_FAULT_POINTS
 NORMAL_RUN_LABEL = "Normal operation"
+# The same for every scenario, the no-fault control included: labels are public.
+SCENARIO_RUN_LABEL = "Scenario run"
 
 RunRow = tuple[SimulationRun, Topology]
+
+
+@dataclass(frozen=True)
+class ScenarioRequest:
+    """What a visitor asks to inject."""
+
+    scenario_id: str
+    target_component_id: uuid.UUID
+    severity: FaultSeverity
+    duration_points: int
 
 
 def _not_expired() -> ColumnElement[bool]:
@@ -46,6 +65,7 @@ def start_run(
     topology_id: uuid.UUID,
     points: int,
     seed: int | None,
+    scenario: ScenarioRequest | None = None,
 ) -> RunRow:
     if points > settings.max_run_points:
         raise AppError(
@@ -56,6 +76,7 @@ def start_run(
     topology = session.get(Topology, topology_id)
     if topology is None:
         raise NotFoundError("Topology not found.", code="topology_not_found")
+    fault = _fault_config(session, topology, points, scenario) if scenario else None
 
     delete_expired_runs(session)
     visitor_runs = session.scalar(
@@ -72,7 +93,7 @@ def start_run(
 
     run = SimulationRun(
         topology_id=topology.id,
-        label=NORMAL_RUN_LABEL,
+        label=SCENARIO_RUN_LABEL if fault else NORMAL_RUN_LABEL,
         random_seed=seed if seed is not None else _random_seed(),
         simulator_version=SIM_VERSION,
         run_parameters={"points": points, "interval_seconds": INTERVAL_SECONDS},
@@ -80,16 +101,50 @@ def start_run(
     )
     session.add(run)
     session.commit()
-    jobs.submit(execute_run, run.id)
+    # The fault travels with the job, not with the run: runs are public.
+    jobs.submit(execute_run, run.id, fault)
     return run, topology
+
+
+def _fault_config(
+    session: Session, topology: Topology, points: int, request: ScenarioRequest
+) -> FaultConfig:
+    scenario = SCENARIOS_BY_ID.get(request.scenario_id)
+    if scenario is None:
+        raise NotFoundError("Scenario not found.", code="scenario_not_found")
+    if scenario.id not in TEMPLATES:
+        raise AppError(
+            f"{scenario.name} cannot be simulated yet.",
+            code="scenario_not_available",
+            status_code=422,
+        )
+    components = topology_service.get_topology(session, topology.id).components
+    target = components.get(request.target_component_id)
+    if target is None:
+        raise NotFoundError("Component not found in this topology.", code="component_not_found")
+    if not scenario.accepts(target.component_type, target.link_type):
+        raise AppError(
+            f"{scenario.name} cannot be injected into {target.component_key}.",
+            code="target_not_eligible",
+            status_code=422,
+        )
+    end = WARMUP_POINTS + request.duration_points
+    if end > points:
+        raise AppError(
+            f"The scenario starts at point {WARMUP_POINTS} and must end within the run: "
+            f"use at least {end} points or a shorter duration.",
+            code="fault_window_too_long",
+            status_code=422,
+        )
+    return FaultConfig(scenario.id, target.component_key, request.severity, WARMUP_POINTS, end)
 
 
 def _random_seed() -> int:
     return VISITOR_SEEDS.start + secrets.randbelow(len(VISITOR_SEEDS))
 
 
-def execute_run(session: Session, run_id: uuid.UUID) -> None:
-    """Job: generate and store a run's telemetry."""
+def execute_run(session: Session, run_id: uuid.UUID, fault: FaultConfig | None = None) -> None:
+    """Job: generate a run's telemetry, inject the fault if there is one, and store both."""
     run = session.get(SimulationRun, run_id)
     if run is None or run.status != JobStatus.QUEUED:
         return
@@ -101,9 +156,13 @@ def execute_run(session: Session, run_id: uuid.UUID) -> None:
     started = time.perf_counter()
     try:
         loaded = topology_service.get_topology(session, run.topology_id)
-        series = generate_normal(
-            to_sim_topology(loaded), run.random_seed, run.run_parameters["points"]
-        )
+        topology = to_sim_topology(loaded)
+        series = generate_normal(topology, run.random_seed, run.run_parameters["points"])
+        if fault is not None:
+            injection = inject(series, topology, fault, run.random_seed)
+            series = injection.telemetry
+            writer.record_run_fault(session, run.id, fault, injection.parameters)
+            writer.record_ground_truth(session, run.id, fault.scenario_id, injection.truth)
         telemetry.store(session, run, loaded, series)
         run.status = JobStatus.COMPLETED.value
     except Exception:

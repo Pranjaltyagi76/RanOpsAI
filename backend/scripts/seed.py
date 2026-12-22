@@ -1,4 +1,4 @@
-"""Seed reference data: topologies and public scenario definitions.
+"""Seed reference data: topologies and scenario definitions (public and hidden part).
 
 Run from a developer machine, never on server start-up (ADR-12):
 
@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.public import NetworkComponent, ScenarioDefinition, Topology, TopologyEdge
+from app.services.evaluation import writer
 from app.services.faults.scenarios import SCENARIOS
+from app.services.faults.templates import TEMPLATES
 from app.services.topology.blueprints import BLUEPRINTS, TopologyBlueprint
 
 
@@ -105,6 +107,8 @@ def seed_scenarios(session: Session) -> None:
             .values(id=scenario.id, **values)
             .on_conflict_do_update(index_elements=["id"], set_=values)
         )
+    for scenario_id, template in TEMPLATES.items():
+        writer.record_scenario(session, scenario_id, template)
 
 
 def seed_all(session: Session) -> None:
