@@ -19,6 +19,11 @@ export const router = createBrowserRouter([
       { path: 'telemetry', lazy: page(() => import('@/features/telemetry/TelemetryPage')) },
       { path: 'scenarios', lazy: page(() => import('@/features/scenarios/ScenariosPage')) },
       { path: 'simulations', lazy: page(() => import('@/features/simulations/SimulationsPage')) },
+      { path: 'simulations/new', lazy: page(() => import('@/features/simulations/NewSimulationPage')) },
+      {
+        path: 'simulations/:runId',
+        lazy: page(() => import('@/features/simulations/SimulationDetailPage')),
+      },
       { path: 'incidents', lazy: page(() => import('@/features/incidents/IncidentsPage')) },
       { path: 'benchmarks', lazy: page(() => import('@/features/benchmarks/BenchmarksPage')) },
       { path: 'about', lazy: page(() => import('@/features/about/AboutPage')) },

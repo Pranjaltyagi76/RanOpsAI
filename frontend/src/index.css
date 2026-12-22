@@ -26,6 +26,7 @@
   --success: oklch(0.627 0.17 149.214);
   --warning: oklch(0.769 0.165 70.08);
   --info: oklch(0.685 0.148 237.323);
+  --chart-line: #0ea5e9;
 }
 
 .dark {
@@ -50,6 +51,8 @@
   --success: oklch(0.723 0.192 149.579);
   --warning: oklch(0.828 0.189 84.429);
   --info: oklch(0.746 0.16 232.661);
+  /* Single-series chart line; validated for lightness and contrast on the dark card. */
+  --chart-line: #0ea5e9;
 }
 
 @theme inline {

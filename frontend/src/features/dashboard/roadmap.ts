@@ -10,7 +10,7 @@ export interface RoadmapPhase {
 export const ROADMAP: RoadmapPhase[] = [
   { phase: 0, name: 'Foundation and skeleton deployment', status: 'in-progress' },
   { phase: 1, name: 'Data model and topology', status: 'in-progress' },
-  { phase: 2, name: 'Telemetry simulator', status: 'planned' },
+  { phase: 2, name: 'Telemetry simulator', status: 'in-progress' },
   { phase: 3, name: 'Fault injection (first 3 scenarios)', status: 'planned' },
   { phase: 4, name: 'Anomaly detection', status: 'planned' },
   { phase: 5, name: 'Incidents', status: 'planned' },

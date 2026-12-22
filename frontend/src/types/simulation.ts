@@ -1,0 +1,52 @@
+import type { ComponentType } from './topology'
+
+/** Mirrors backend `app/schemas/simulation.py`. */
+
+export type JobStatus = 'queued' | 'running' | 'completed' | 'failed'
+
+export interface SimulationRun {
+  id: string
+  label: string
+  status: JobStatus
+  stage: string | null
+  error: string | null
+  topology_id: string
+  topology_key: string
+  topology_name: string
+  is_mystery: boolean
+  is_showcase: boolean
+  points: number
+  interval_seconds: number
+  random_seed: number
+  simulator_version: string
+  created_at: string
+  started_at: string | null
+  completed_at: string | null
+  expires_at: string | null
+}
+
+export interface SimulationCreate {
+  topology_id: string
+  points: number
+  /** Omitted: the server picks a random seed. */
+  seed?: number
+}
+
+export interface TelemetrySeries {
+  metric: string
+  label: string
+  unit: string
+  downsampled: boolean
+  /** [ISO timestamp, value]; null marks missing telemetry. */
+  points: [string, number | null][]
+  range: [number | null, number | null][] | null
+}
+
+export interface Telemetry {
+  run_id: string
+  component_id: string
+  component_key: string
+  component_type: ComponentType
+  interval_seconds: number
+  series: TelemetrySeries[]
+}
