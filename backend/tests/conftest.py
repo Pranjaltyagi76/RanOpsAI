@@ -1,11 +1,21 @@
 import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.db import session as db_session
 from app.main import create_app
+from app.services.topology import service as topology_service
+from scripts.seed import seed_all
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 # Captured before the environment is isolated, for tests that need the CI PostgreSQL service.
 REAL_DATABASE_URL = os.getenv("DATABASE_URL")
@@ -19,6 +29,7 @@ _CACHED = (get_settings, db_session.get_engine, db_session._session_factory)
 def _clear_caches() -> None:
     for cached in _CACHED:
         cached.cache_clear()
+    topology_service.clear_cache()
 
 
 @pytest.fixture(autouse=True)
@@ -42,3 +53,44 @@ def client(settings: Settings) -> TestClient:
     app = create_app(settings)
     app.dependency_overrides[get_settings] = lambda: settings
     return TestClient(app)
+
+
+def run_alembic(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run Alembic in its own process against the test database, never the one in `.env`."""
+    url = REAL_DATABASE_URL or ""
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", *args],
+        cwd=BACKEND_DIR,
+        env={**os.environ, "DATABASE_URL": url, "DIRECT_DATABASE_URL": url},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.fixture(scope="session")
+def migrated_engine() -> Iterator[Engine]:
+    if not REAL_DATABASE_URL:
+        pytest.skip("needs a real PostgreSQL: set DATABASE_URL")
+    result = run_alembic("upgrade", "head")
+    assert result.returncode == 0, result.stderr
+    engine = db_session.build_engine(REAL_DATABASE_URL)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db(migrated_engine: Engine) -> Iterator[Session]:
+    """A seeded session whose changes are rolled back after the test."""
+    with migrated_engine.connect() as connection:
+        transaction = connection.begin()
+        with Session(connection, join_transaction_mode="create_savepoint") as session:
+            seed_all(session)
+            yield session
+        transaction.rollback()
+
+
+@pytest.fixture
+def db_client(client: TestClient, db: Session) -> TestClient:
+    client.app.dependency_overrides[db_session.get_session] = lambda: db
+    return client
