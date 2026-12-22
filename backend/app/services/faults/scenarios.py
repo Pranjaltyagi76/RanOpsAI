@@ -1,8 +1,7 @@
 """Public part of the ten scenario definitions (context/system_design.md §4.2).
 
 These are the only scenario facts shown to users. Injection magnitudes, expected symptoms, and
-expected checks are hidden data; they arrive with the injector in Phase 3 and are stored in
-`evaluation.scenario_hidden`, never here.
+expected checks are hidden data: they live in `templates.py` and `evaluation.scenario_hidden`.
 """
 
 from dataclasses import dataclass
@@ -20,6 +19,12 @@ class ScenarioDefinition:
     target_link_types: tuple[LinkType, ...] = ()
     severity_options: tuple[FaultSeverity, ...] = tuple(FaultSeverity)
     version: int = 1
+
+    def accepts(self, component_type: ComponentType, link_type: LinkType | None) -> bool:
+        """Whether this scenario can be injected into such a component."""
+        return component_type in self.target_types and (
+            not self.target_link_types or link_type in self.target_link_types
+        )
 
     @property
     def target_requirements(self) -> dict[str, list[str]]:
@@ -105,3 +110,5 @@ SCENARIOS: tuple[ScenarioDefinition, ...] = (
         target_types=tuple(ComponentType),
     ),
 )
+
+SCENARIOS_BY_ID = {scenario.id: scenario for scenario in SCENARIOS}

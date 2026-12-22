@@ -15,9 +15,7 @@ def test_every_scenario_has_an_eligible_target_in_every_topology() -> None:
     for scenario in SCENARIOS:
         for blueprint in BLUEPRINTS:
             assert any(
-                c.component_type in scenario.target_types
-                and (not scenario.target_link_types or c.link_type in scenario.target_link_types)
-                for c in blueprint.components
+                scenario.accepts(c.component_type, c.link_type) for c in blueprint.components
             ), f"{scenario.id} has no target in {blueprint.key}"
 
 

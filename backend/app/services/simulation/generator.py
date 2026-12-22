@@ -46,25 +46,38 @@ class SimTopology:
     components: tuple[SimComponent, ...]
     graph: TopologyGraph[str]
 
+    def component(self, key: str) -> SimComponent:
+        return next(c for c in self.components if c.key == key)
+
+    def below(self, key: str, component_type: ComponentType) -> list[str]:
+        """Keys of the components of one type downstream of `key`."""
+        downstream = self.graph.downstream(key)
+        return [
+            c.key
+            for c in self.components
+            if c.key in downstream and c.component_type == component_type
+        ]
+
 
 def generate_normal(topology: SimTopology, seed: int, points: int) -> Telemetry:
     """Fault-free telemetry for every applicable metric of every component."""
-    busy_hour = _rng(seed, topology.key).uniform(0, DAY)
+    busy_hour = rng(seed, topology.key).uniform(0, DAY)
     raw: dict[SeriesKey, FloatArray] = {}
     profiles: dict[SeriesKey, Profile] = {}
 
     for component in topology.components:
         for metric in METRICS_BY_COMPONENT_TYPE[component.component_type]:
-            profile = _scaled_profile(topology, component, metric)
+            profile = scaled_profile(topology, component, metric)
             key = (component.key, metric)
             profiles[key] = profile
             raw[key] = _independent_series(topology.key, key, profile, busy_hour, seed, points)
 
     _couple(topology, raw, profiles)
-    return {key: _finalize(key[1], values) for key, values in raw.items()}
+    return {key: finalize(key[1], values) for key, values in raw.items()}
 
 
-def _rng(seed: int, *names: str) -> np.random.Generator:
+def rng(seed: int, *names: str) -> np.random.Generator:
+    """A random stream of its own for each combination of seed and names."""
     return np.random.Generator(np.random.PCG64(_seed_sequence(seed, *names)))
 
 
@@ -73,11 +86,11 @@ def _seed_sequence(seed: int, *names: str) -> np.random.SeedSequence:
     return np.random.SeedSequence([seed, *(crc32(n.encode()) for n in names), SIM_VERSION_MAJOR])
 
 
-def _scaled_profile(topology: SimTopology, component: SimComponent, metric: str) -> Profile:
+def scaled_profile(topology: SimTopology, component: SimComponent, metric: str) -> Profile:
     profile = profile_for(component.component_type, component.link_type, metric)
     if metric != "active_sessions":
         return profile
-    cells = len(_below(topology, component.key, ComponentType.CELL))
+    cells = len(topology.below(component.key, ComponentType.CELL))
     return Profile(profile.baseline * cells, profile.sigma * cells, profile.daily_swing)
 
 
@@ -158,7 +171,7 @@ def _couple(
     for cell in by_type.get(ComponentType.CELL, []):
         driven_by_load((cell, "prb_utilization_pct"), [cell])
     for du in by_type.get(ComponentType.DU, []):
-        driven_by_load((du, "cpu_utilization"), _below(topology, du, ComponentType.CELL))
+        driven_by_load((du, "cpu_utilization"), topology.below(du, ComponentType.CELL))
 
     # End-to-end latency = the radio part (whatever the path does not explain) + the path itself.
     for ue_group in by_type.get(ComponentType.UE_GROUP, []):
@@ -175,14 +188,8 @@ def _couple(
             raw[ue_group, "latency_ms"] += raw[series] - profiles[series].baseline
 
 
-def _below(topology: SimTopology, key: str, component_type: ComponentType) -> list[str]:
-    below = topology.graph.downstream(key)
-    return [
-        c.key for c in topology.components if c.key in below and c.component_type == component_type
-    ]
-
-
-def _finalize(metric_name: str, values: FloatArray) -> NDArray[np.float32]:
+def finalize(metric_name: str, values: FloatArray) -> NDArray[np.float32]:
+    """Whole numbers for counts, and nothing outside the metric's valid range."""
     metric = METRICS[metric_name]
     if metric.unit == "count":
         values = np.rint(values)
