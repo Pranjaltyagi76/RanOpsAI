@@ -1,4 +1,4 @@
-# Runtime dependencies (Phase 0). Later phases add numpy, scikit-learn, networkx, langgraph, slowapi, jinja2.
+# Runtime dependencies (Phase 1). Later phases add numpy, scikit-learn, langgraph, slowapi, jinja2.
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
 pydantic==2.14.4
@@ -6,3 +6,4 @@ pydantic-settings==2.16.3
 sqlalchemy==2.1.9
 alembic==1.20.1
 psycopg[binary]==3.3.9
+networkx==3.7

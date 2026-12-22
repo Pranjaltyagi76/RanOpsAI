@@ -1,5 +1,8 @@
-"""Versioned API. Domain routers are added here from Phase 1 onward."""
+"""Versioned API: one router per domain."""
 
 from fastapi import APIRouter
 
+from app.api.v1.topologies import router as topologies_router
+
 api_router = APIRouter(prefix="/api/v1")
+api_router.include_router(topologies_router)

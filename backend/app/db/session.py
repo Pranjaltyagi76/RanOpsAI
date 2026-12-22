@@ -16,10 +16,13 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
+from app.core.errors import ServiceUnavailableError
 
 
-class DatabaseNotConfiguredError(RuntimeError):
+class DatabaseNotConfiguredError(ServiceUnavailableError):
     """Raised when DATABASE_URL is not set."""
+
+    code = "database_not_configured"
 
 
 def build_engine(url: str) -> Engine:
@@ -37,7 +40,7 @@ def build_engine(url: str) -> Engine:
 def get_engine() -> Engine:
     url = get_settings().database_url
     if not url:
-        raise DatabaseNotConfiguredError("DATABASE_URL is not set")
+        raise DatabaseNotConfiguredError("Database is not configured.")
     return build_engine(url)
 
 

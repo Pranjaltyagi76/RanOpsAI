@@ -48,10 +48,8 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> HealthRespon
 def readiness() -> ReadinessResponse:
     try:
         check_database()
-    except DatabaseNotConfiguredError as exc:
-        raise ServiceUnavailableError(
-            "Database is not configured.", code="database_not_configured"
-        ) from exc
+    except DatabaseNotConfiguredError:
+        raise
     except Exception as exc:
         raise ServiceUnavailableError(
             "Database is unreachable.", code="database_unavailable"

@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,13 @@ async def _validation_error_handler(_: Request, exc: RequestValidationError) -> 
     )
 
 
+async def _database_error_handler(request: Request, exc: OperationalError) -> JSONResponse:
+    logger.error("database error", extra={"path": request.url.path, "reason": str(exc.orig)})
+    return JSONResponse(
+        error_body("database_unavailable", "Database is unreachable."), status_code=503
+    )
+
+
 async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.exception("unhandled error", extra={"path": request.url.path})
     return JSONResponse(
@@ -88,4 +96,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _app_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
+    app.add_exception_handler(OperationalError, _database_error_handler)
     app.add_exception_handler(Exception, _unhandled_error_handler)
