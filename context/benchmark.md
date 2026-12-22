@@ -90,7 +90,7 @@ Keep in sync with `backend/app/core/versions.py`.
 
 | Component | Current version | Changed in | Change summary |
 |---|---|---|---|
-| Simulator | `sim-1.0.0` (planned) | — | — |
+| Simulator | `sim-1.0.0` | Phase 2 | First version: fault-free telemetry |
 | Statistical detector | `stat-1.0.0` (planned) | — | — |
 | Isolation Forest | `iforest-1.0.0` (planned) | — | — |
 | Data-gap detector | `gap-1.0.0` (planned) | — | — |

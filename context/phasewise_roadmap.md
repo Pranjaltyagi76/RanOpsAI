@@ -15,7 +15,7 @@
 | — | Planning docs (spec, requirements, context) | ✅ Done | 2026-11-20 | 2026-11-20 | |
 | 0 | Foundation + skeleton deployment | 🔄 In progress | 2026-11-20 | | Code, tests, CI done locally; Neon/Render/Vercel accounts + deploy pending (owner action) |
 | 1 | Data model + topology | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
-| 2 | Telemetry simulator | ⏳ | | | |
+| 2 | Telemetry simulator | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 3 | Fault injection (slice: 3 scenarios) | ⏳ | | | |
 | 4 | Detection | ⏳ | | | |
 | 5 | Incidents | ⏳ | | | |
@@ -112,17 +112,28 @@ Remaining issues:   acceptance is met locally only; confirm on the public URLs o
 ## Phase 2 — Telemetry simulator
 
 Tasks
-- [ ] Metric catalogue + per-type mapping + baselines (system_design §2).
-- [ ] Deterministic generator (SeedSequence per series, crc32 keys), diurnal, drift, noise, harmless spikes, coupling, clamping.
-- [ ] `telemetry_series` persistence (bulk insert), run lifecycle, `JobRunner`, startup recovery.
-- [ ] `POST /simulations` (normal only for now), `GET /simulations`, `/{id}`, `/{id}/status`, `/{id}/telemetry` with downsampling.
-- [ ] Telemetry explorer page; simulation list + detail; polling.
-- [ ] Visitor-run limits: `MAX_RUN_POINTS`, `expires_at`, `MAX_VISITOR_RUNS`; rate limit on `POST /simulations`.
+- [x] Metric catalogue + per-type mapping + baselines (system_design §2).
+- [x] Deterministic generator (SeedSequence per series, crc32 keys), diurnal, drift, noise, harmless spikes, coupling, clamping.
+- [x] `telemetry_series` persistence (bulk insert), run lifecycle, `JobRunner`, startup recovery.
+- [x] `POST /simulations` (normal only for now), `GET /simulations`, `/{id}`, `/{id}/status`, `/{id}/telemetry` with downsampling.
+- [x] Telemetry explorer page; simulation list + detail; polling.
+- [x] Visitor-run limits: `MAX_RUN_POINTS`, `expires_at`, `MAX_VISITOR_RUNS`; rate limit on `POST /simulations`.
 
 Tests: same seed ⇒ identical arrays · different seed ⇒ different · values within valid ranges · not flat · storage per run < 0.5 MB · startup recovery.
 Acceptance: user can start a normal run and explore time series.
 
 Commit plan: metric catalogue+generator · persistence+jobs · simulation API · telemetry UI · limits+recovery.
+
+Phase report (2026-12-22):
+
+```text
+Changed files:      metric catalogue, simulator, job runner + recovery, simulation API, rate limits;
+                    frontend simulations list/launcher/detail and telemetry explorer
+Commands run:       ruff, pytest, oxlint, tsc, vite build, browser check (desktop + mobile)
+Results:            87 tests pass on PostgreSQL 16; numbers in performance_review.md
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   PB-05 (run time on the free instance) can only be measured after deployment.
+```
 
 ---
 

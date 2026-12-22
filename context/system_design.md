@@ -127,10 +127,10 @@ All generated values are clamped to the valid range (§2.1).
 For point index `t` (minutes since run start), for each series:
 
 ```text
-diurnal(t)  = 1 + A · sin(2π · (t + φ) / P)          P = 1440, A per metric (0.05–0.25), φ from the series RNG
-drift(t)    = random walk, step σ_d = 0.002 · baseline, mean-reverting (θ = 0.02)
+diurnal(t)  = 1 + A · sin(2π · (t + φ) / P)          P = 1440, A per metric (0.05–0.25), φ = one busy hour per run and topology ± 60 min per series
+drift(t)    = random walk, step σ_d = min(0.002 · |baseline|, 0.1 · σ), mean-reverting (θ = 0.02)
 noise(t)    = Normal(0, σ)                            σ from §2.2
-spike(t)    = harmless spike: p = 0.004 per point, magnitude 2–3 σ, length 1–2 points
+spike(t)    = harmless spike: p = 0.004 per point, magnitude 2–3 σ, length 1–2 points, in the bad direction
 
 value(t)    = clamp( baseline · diurnal(t) + drift(t) + noise(t) + spike(t) )
 ```
@@ -143,7 +143,10 @@ value(t)    = clamp( baseline · diurnal(t) + drift(t) + noise(t) + spike(t) )
 Normal telemetry stays loosely consistent with the topology:
 - Cell `traffic_load_mbps` drives cell `prb_utilization_pct` (≈ linear) and DU `cpu_utilization` (sum of its cells).
 - UE-group `latency_ms` = its cell's radio latency component + sum of upstream link `latency_ms` + DU `processing_delay_ms`.
-- Generate in topological order (upstream first) so downstream series can read upstream values.
+- Independent series are generated first; the coupled ones are then derived from them in a second pass, because DU CPU reads downstream cells while UE latency reads upstream links.
+- A load-driven metric inherits the noise of the traffic behind it, so it adds only half of its own (§2.2) noise.
+- Each ingredient (phase, drift, noise, spikes) has its own child stream, so a 720-point run starts with exactly the 360-point run of the same seed.
+- Count metrics are rounded to whole numbers.
 
 ### 3.4 Simulation defaults
 
@@ -397,13 +400,16 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - Errors: `{ "error": { "code": "run_not_found", "message": "…", "details": {} } }` with proper HTTP status. Database problems return 503 (`database_not_configured`, `database_unavailable`).
 - Long operations (`POST /simulations`, `/detect`, `/benchmarks`) return `202 Accepted` with `{ "id": …, "status": "queued" }`; clients poll `/status`.
 - Telemetry response: `{ "component_id", "metric", "interval_seconds", "points": [[iso_ts, value|null], …], "downsampled": bool }`. Downsampling: bucket mean, plus min/max per bucket when `include_range=true`.
+- `POST /simulations` takes `topology_id`, `points` (240 to `MAX_RUN_POINTS`), and an optional `seed` from the visitor range (§12). Unknown fields are rejected.
+- Telemetry requires `component_id` and returns `{ "run_id", "component_key", …, "series": [ … ] }`: one item in the shape above per metric (plus `label` and `unit`), or a single one with `metric=`. `from` and `to` are inclusive. A run that is not completed returns 409 `run_not_completed`.
+- Rate limits return 429 `rate_limited`; a full demo returns 503 `run_capacity_reached`.
 - Hidden fields are never part of public response schemas (separate Pydantic models; no `exclude` tricks).
 
 ---
 
 ## 10. Jobs
 
-- `JobRunner` with an `asyncio.Semaphore(1)`; jobs run CPU-bound work in a thread (`anyio.to_thread.run_sync`) so the event loop keeps serving requests.
+- `JobRunner` with one worker thread (`ThreadPoolExecutor(max_workers=1)`): jobs run one at a time in submission order, and the event loop keeps serving requests.
 - States: `queued → running → completed | failed`; `stage` for UI progress (`simulating`, `detecting`, `grouping`, `investigating`, `evaluating`).
 - Startup: `running`/`queued` → `failed` ("interrupted by server restart"); delete expired visitor runs.
 

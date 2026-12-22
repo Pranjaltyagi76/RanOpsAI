@@ -99,5 +99,11 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-12-22 | 1 | 954079a | local-windows (no Docker) | PB-01 | 99 MB working set after serving topology requests | ✅ | Includes NetworkX; indicative only |
 | 2026-12-22 | 1 | 954079a | local-windows, local PostgreSQL 16 | PB-10 | topology graph p95 6.6 ms, p50 3.9 ms (40 warm requests) | ✅ | `X-Process-Time`; no network distance to the database |
 | 2026-12-22 | 1 | 954079a | local build | PB-15 | 112 KB gzip main chunk; topology route 91 KB, loaded on demand | ✅ | React Flow stays out of the main chunk |
+| 2026-12-22 | 2 | f3e65ea | local-windows (no Docker) | PB-01 | 113 MB working set after serving runs and telemetry | ✅ | Includes NumPy; indicative only |
+| 2026-12-22 | 2 | f3e65ea | local-windows, local PostgreSQL 16 | PB-05 | 0.24 s simulate + persist, default `demo-medium` run | — | Not the free instance; measure on Render |
+| 2026-12-22 | 2 | f3e65ea | local-windows, local PostgreSQL 16 | PB-10 | telemetry p95 30 ms, p50 22 ms (7 series, 40 warm requests) | ✅ | `X-Process-Time` |
+| 2026-12-22 | 2 | f3e65ea | local-windows | PB-11 | 16 KB gzip for 7 series × 360 points | ✅ | |
+| 2026-12-22 | 2 | f3e65ea | local PostgreSQL 16 | PB-12 | 0.16 MB row data per default `demo-medium` run (~0.2 MB with indexes) | ✅ | 99 series |
+| 2026-12-22 | 2 | f3e65ea | local build | PB-15 | 113 KB gzip main chunk; charts 114 KB, loaded on demand | ✅ | |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.

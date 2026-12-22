@@ -93,7 +93,9 @@ backend/app/
 │   ├── logging.py             # structured logging, secret redaction
 │   ├── errors.py              # AppError hierarchy → JSON error envelope
 │   ├── enums.py               # shared domain vocabularies (component types, statuses, severities)
-│   ├── rate_limit.py          # slowapi limiter + per-route limits
+│   ├── metrics.py             # metric catalogue: units, valid ranges, bad direction, metrics per type
+│   ├── seeds.py               # non-overlapping seed ranges
+│   ├── rate_limit.py          # default per-IP limit + slowapi per-route limits
 │   └── versions.py            # SIM_VERSION, detector/agent versions
 ├── db/
 │   ├── session.py             # engine (pool_size=3, pre_ping, prepare_threshold=None), SessionLocal
@@ -103,6 +105,7 @@ backend/app/
 │   └── evaluation/            # run_fault_configs, scenario_hidden, scenario_ground_truth
 ├── schemas/                   # Pydantic request/response models per domain
 ├── api/
+│   ├── deps.py                # shared dependencies: session, settings, job runner
 │   ├── health.py              # /health, /health/ready
 │   └── v1/                    # one router per domain + admin
 └── services/
