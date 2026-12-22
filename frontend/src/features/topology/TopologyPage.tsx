@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { LoaderCircle } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { ErrorState } from '@/components/ErrorState'
+import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -15,15 +15,6 @@ import { topologiesQuery, topologyGraphQuery } from './queries'
 import { TopologyCanvas } from './TopologyCanvas'
 import { TopologyFilters } from './TopologyFilters'
 import { TopologyLegend } from './TopologyLegend'
-
-function Loading({ label }: { label: string }) {
-  return (
-    <p role="status" className="flex items-center gap-2 py-12 text-sm text-muted-foreground">
-      <LoaderCircle className="size-4 animate-spin" aria-hidden />
-      {label}
-    </p>
-  )
-}
 
 function TopologyExplorer({ topology }: { topology: TopologySummary }) {
   const [params, setParams] = useSearchParams()

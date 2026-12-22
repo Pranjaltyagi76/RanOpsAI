@@ -1,4 +1,4 @@
-/** Mirrors backend `app/api/health.py` response models. */
+/** Mirrors backend `app/api/health.py` and `app/schemas/common.py`. */
 
 export interface HealthResponse {
   status: 'ok'
@@ -12,4 +12,11 @@ export interface HealthResponse {
 export interface ReadinessResponse {
   status: 'ok'
   database: 'ok'
+}
+
+export interface Page<T> {
+  items: T[]
+  total: number
+  limit: number
+  offset: number
 }

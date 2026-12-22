@@ -1,7 +1,8 @@
 import { queryOptions } from '@tanstack/react-query'
 
 import { apiFetch } from '@/lib/api'
-import type { ComponentDetail, Page, TopologyGraph, TopologySummary } from '@/types/topology'
+import type { Page } from '@/types/api'
+import type { ComponentDetail, TopologyGraph, TopologySummary } from '@/types/topology'
 
 // Topologies change only when the database is re-seeded, so refetching would just wake Neon.
 const staleTime = Infinity

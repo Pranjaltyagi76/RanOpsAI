@@ -74,3 +74,11 @@ export async function apiFetch<T>(
   }
   return (await response.json()) as T
 }
+
+export function apiPost<T>(path: string, body: unknown): Promise<T> {
+  return apiFetch<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}

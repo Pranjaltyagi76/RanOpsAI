@@ -1,15 +1,8 @@
-/** Mirrors backend `app/schemas/topology.py` and `app/schemas/common.py`. */
+/** Mirrors backend `app/schemas/topology.py`. */
 
 export type ComponentType = 'core' | 'transport_link' | 'cu' | 'du' | 'ru' | 'cell' | 'ue_group'
 export type LinkType = 'backhaul' | 'midhaul' | 'fronthaul'
 export type ComponentStatus = 'normal' | 'degraded' | 'critical'
-
-export interface Page<T> {
-  items: T[]
-  total: number
-  limit: number
-  offset: number
-}
 
 export interface TopologySummary {
   id: string
