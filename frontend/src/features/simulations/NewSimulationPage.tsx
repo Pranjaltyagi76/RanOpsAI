@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Play } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 
 import { ErrorState } from '@/components/ErrorState'
 import { Field, Input, Select } from '@/components/Field'
@@ -9,8 +9,12 @@ import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { topologiesQuery } from '@/features/topology/queries'
+import { scenariosQuery } from '@/features/scenarios/queries'
+import { canTarget } from '@/features/scenarios/targets'
+import { topologiesQuery, topologyGraphQuery } from '@/features/topology/queries'
 import { useBackendReady } from '@/hooks/useBackendWarmup'
+import { formatDuration } from '@/lib/format'
+import type { FaultSeverity, Scenario } from '@/types/scenario'
 import type { TopologySummary } from '@/types/topology'
 import { useStartSimulation } from './queries'
 
@@ -20,21 +24,72 @@ const LENGTHS = [
   { points: 720, label: '12 hours' },
 ]
 
+/** Fault-free points before a scenario starts (backend `WARMUP_POINTS`). */
+const WARMUP_POINTS = 180
+const DURATIONS = [30, 60, 90, 120, 180]
+
+const SEVERITY_LABEL: Record<FaultSeverity, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+}
+
 const MIN_SEED = 10_000
 const MAX_SEED = 2 ** 31 - 1
 
-function SimulationForm({ topologies }: { topologies: TopologySummary[] }) {
+function SimulationForm({
+  topologies,
+  scenarios,
+}: {
+  topologies: TopologySummary[]
+  scenarios: Scenario[]
+}) {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const start = useStartSimulation()
   const [topologyId, setTopologyId] = useState(topologies.at(-1)?.id ?? '')
+  const [scenarioId, setScenarioId] = useState(params.get('scenario') ?? '')
+  const [chosenTarget, setChosenTarget] = useState('')
+  const [severity, setSeverity] = useState<FaultSeverity>('medium')
+  const [chosenDuration, setChosenDuration] = useState(60)
   const [points, setPoints] = useState(360)
   const [seed, setSeed] = useState('')
+
+  const graph = useQuery(topologyGraphQuery(topologyId))
+  const scenario = scenarios.find((item) => item.id === scenarioId)
+
+  // Earlier choices may not fit a newly chosen scenario, topology, or length.
+  const targets = scenario
+    ? (graph.data?.nodes.filter((component) => canTarget(scenario, component)) ?? [])
+    : []
+  const target = targets.find((component) => component.id === chosenTarget) ?? targets[0]
+  const durations = DURATIONS.filter((duration) => WARMUP_POINTS + duration <= points)
+  const duration = Math.min(chosenDuration, durations.at(-1) ?? chosenDuration)
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     start.mutate(
-      { topology_id: topologyId, points, ...(seed && { seed: Number(seed) }) },
-      { onSuccess: (run) => void navigate(`/simulations/${run.id}`) },
+      {
+        topology_id: topologyId,
+        points,
+        ...(seed && { seed: Number(seed) }),
+        ...(scenario &&
+          target && {
+            scenario: {
+              id: scenario.id,
+              target_component_id: target.id,
+              severity,
+              duration_points: duration,
+            },
+          }),
+      },
+      {
+        // The run itself never says what was injected, so open it at the component just chosen.
+        onSuccess: (run) =>
+          void navigate(
+            `/simulations/${run.id}${scenario && target ? `?component=${target.component_key}` : ''}`,
+          ),
+      },
     )
   }
 
@@ -51,11 +106,75 @@ function SimulationForm({ topologies }: { topologies: TopologySummary[] }) {
               ))}
             </Select>
           </Field>
-          <Field label="Simulated length" hint="One data point per simulated minute.">
+          <Field
+            label="Scenario"
+            hint={scenario?.description ?? 'Fault-free telemetry for the whole network.'}
+          >
             <Select
-              value={points}
-              onChange={(event) => setPoints(Number(event.target.value))}
+              value={scenario?.id ?? ''}
+              onChange={(event) => setScenarioId(event.target.value)}
             >
+              <option value="">None (normal operation)</option>
+              {scenarios.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {graph.isError && (
+            <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />
+          )}
+          {scenario && (
+            <fieldset className="space-y-5 border-l-2 pl-4">
+              <legend className="sr-only">Scenario options</legend>
+              <Field label="Target">
+                <Select
+                  value={target?.id ?? ''}
+                  disabled={!target}
+                  onChange={(event) => setChosenTarget(event.target.value)}
+                >
+                  {targets.map((component) => (
+                    <option key={component.id} value={component.id}>
+                      {component.component_key}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Severity">
+                  <Select
+                    value={severity}
+                    onChange={(event) => setSeverity(event.target.value as FaultSeverity)}
+                  >
+                    {scenario.severity_options.map((option) => (
+                      <option key={option} value={option}>
+                        {SEVERITY_LABEL[option]}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Duration">
+                  <Select
+                    value={duration}
+                    onChange={(event) => setChosenDuration(Number(event.target.value))}
+                  >
+                    {durations.map((option) => (
+                      <option key={option} value={option}>
+                        {formatDuration(option, 60)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                It starts at 03:00 simulated time. The run is public, but it does not reveal which
+                scenario was injected, so note your choice if you want to compare later.
+              </p>
+            </fieldset>
+          )}
+          <Field label="Simulated length" hint="One data point per simulated minute.">
+            <Select value={points} onChange={(event) => setPoints(Number(event.target.value))}>
               {LENGTHS.map((length) => (
                 <option key={length.points} value={length.points}>
                   {length.label}
@@ -65,7 +184,7 @@ function SimulationForm({ topologies }: { topologies: TopologySummary[] }) {
           </Field>
           <Field
             label="Seed (optional)"
-            hint="The same topology and seed always produce the same data. Use 10000 or higher, or leave it empty for a random one."
+            hint="The same choices and seed always produce the same data. Use 10000 or higher, or leave it empty for a random one."
           >
             <Input
               type="number"
@@ -79,7 +198,7 @@ function SimulationForm({ topologies }: { topologies: TopologySummary[] }) {
             />
           </Field>
           {start.isError && <ErrorState error={start.error} />}
-          <Button type="submit" disabled={start.isPending}>
+          <Button type="submit" disabled={start.isPending || (scenario && !target)}>
             <Play aria-hidden />
             {start.isPending ? 'Starting…' : 'Start simulation'}
           </Button>
@@ -92,23 +211,28 @@ function SimulationForm({ topologies }: { topologies: TopologySummary[] }) {
 export default function NewSimulationPage() {
   const backendReady = useBackendReady()
   const topologies = useQuery({ ...topologiesQuery, enabled: backendReady })
+  const scenarios = useQuery({ ...scenariosQuery, enabled: backendReady })
+  const failed = [topologies, scenarios].find((query) => query.isError)
 
   return (
     <>
       <PageHeader
         title="New simulation"
-        description="Generates fault-free telemetry for every component of a network. Fault scenarios arrive in Phase 3."
+        description="Generates telemetry for every component of a network, with a fault scenario if you choose one."
       />
-      {topologies.isError ? (
-        <ErrorState error={topologies.error} onRetry={() => void topologies.refetch()} />
-      ) : topologies.isPending ? (
-        <Loading label={backendReady ? 'Loading topologies…' : 'Waiting for the backend…'} />
+      {failed?.error ? (
+        <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
+      ) : !topologies.data || !scenarios.data ? (
+        <Loading label={backendReady ? 'Loading options…' : 'Waiting for the backend…'} />
       ) : topologies.data.items.length === 0 ? (
         <p className="py-12 text-sm text-muted-foreground">
           No topologies yet. Seed the database with <code>python -m scripts.seed</code>.
         </p>
       ) : (
-        <SimulationForm topologies={topologies.data.items} />
+        <SimulationForm
+          topologies={topologies.data.items}
+          scenarios={scenarios.data.items.filter((scenario) => scenario.available)}
+        />
       )}
     </>
   )

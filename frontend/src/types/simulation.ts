@@ -1,3 +1,4 @@
+import type { FaultSeverity } from './scenario'
 import type { ComponentType } from './topology'
 
 /** Mirrors backend `app/schemas/simulation.py`. */
@@ -30,6 +31,13 @@ export interface SimulationCreate {
   points: number
   /** Omitted: the server picks a random seed. */
   seed?: number
+  /** Omitted: normal operation. */
+  scenario?: {
+    id: string
+    target_component_id: string
+    severity: FaultSeverity
+    duration_points: number
+  }
 }
 
 export interface TelemetrySeries {
