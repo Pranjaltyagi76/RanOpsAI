@@ -74,10 +74,12 @@ The core architectural idea: split the backend into the part that **knows the tr
 | api (public routers) | ❌ | ❌ | ❌ | ❌ | ✅ |
 | api/evaluation router | ❌ | ❌ | ✅ (public facade) | ❌ | — |
 
-- `services/evaluation/writer.py` is a **write-only** port: `record_run_fault(run_id, config)`, `record_ground_truth(run_id, truth)`. It exposes no read functions.
+- `services/evaluation/writer.py` is a **write-only** port: `record_run_fault`, `record_ground_truth`, and `record_scenario` (used by the seed script). It exposes no read functions.
+- `faults` builds on the generator's types and random streams (`services/simulation/generator.py`); the generator never imports `faults`.
+- The scenario library is served by `services/simulation/scenarios.py`, so its router does not need `faults`.
 - `services/evaluation/repository.py` is the only code that reads the `evaluation` schema.
 - `tests/architecture/test_import_boundaries.py` parses imports (AST) and enforces this table.
-- `tests/architecture/test_no_leak.py` serializes the investigation context for every scenario and asserts no hidden values appear.
+- `tests/architecture/test_no_leak.py` asserts that public responses are the same whatever was injected and declare no hidden field. From Phase 6 it also serializes the investigation context for every scenario and asserts no hidden values appear.
 
 > Ground truth is hidden from the inference pipeline and public API — not from people reading the source code. The fault catalogue lives in the repo.
 
@@ -111,7 +113,7 @@ backend/app/
 └── services/
     ├── topology/              # seeded blueprints, graph traversal, cached reads
     ├── simulation/            # normal generator, run lifecycle, telemetry repository
-    ├── faults/                # catalogue, injectors, propagation
+    ├── faults/                # scenarios (public part), templates (hidden part), injector
     ├── detection/             # stat, iforest, gap, matching
     ├── incidents/             # grouping, titles, incident repository
     ├── investigation/         # context builder, providers, LangGraph graph
@@ -121,7 +123,7 @@ backend/app/
     ├── reports/               # HTML rendering (Jinja2 templates + print CSS)
     └── jobs/                  # JobRunner, startup recovery, cleanup
 
-backend/scripts/seed.py        # idempotent upsert of blueprints and public scenario definitions
+backend/scripts/seed.py        # idempotent upsert of blueprints and scenario definitions (public + hidden part)
 ```
 
 ---

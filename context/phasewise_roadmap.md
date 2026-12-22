@@ -16,7 +16,7 @@
 | 0 | Foundation + skeleton deployment | 🔄 In progress | 2026-11-20 | | Code, tests, CI done locally; Neon/Render/Vercel accounts + deploy pending (owner action) |
 | 1 | Data model + topology | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 2 | Telemetry simulator | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
-| 3 | Fault injection (slice: 3 scenarios) | ⏳ | | | |
+| 3 | Fault injection (slice: 3 scenarios) | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 4 | Detection | ⏳ | | | |
 | 5 | Incidents | ⏳ | | | |
 | 6 | Investigation (deterministic) | ⏳ | | | |
@@ -140,16 +140,28 @@ Remaining issues:   PB-05 (run time on the free instance) can only be measured a
 ## Phase 3 — Fault injection (first slice)
 
 Tasks
-- [ ] Fault catalogue (code) for `backhaul_degradation`, `cell_congestion`, `normal_variation`.
-- [ ] Injector + propagation with attenuation; onset ramp.
-- [ ] `evaluation.writer` (write-only); store run fault config + ground truth.
-- [ ] Scenario library page; launcher with scenario/target/severity/duration/seed.
-- [ ] Architecture tests: import boundaries + leak test scaffold.
+- [x] Fault catalogue (code) for `backhaul_degradation`, `cell_congestion`, `normal_variation`.
+- [x] Injector + propagation with attenuation; onset ramp.
+- [x] `evaluation.writer` (write-only); store run fault config + ground truth.
+- [x] Scenario library page; launcher with scenario/target/severity/duration/seed.
+- [x] Architecture tests: import boundaries + leak test scaffold.
 
 Tests: each fault changes intended metrics on target + impact set · normal_variation has no persistent deviation · fixed seed reproducible · public APIs expose no hidden fields · import boundary test.
 Acceptance: faults produce expected KPI changes; seeds reproduce; boundary tests pass.
 
 Commit plan: catalogue+injector · evaluation writer+schema use · scenario+launcher API · UI · architecture tests.
+
+Phase report (2026-12-22):
+
+```text
+Changed files:      fault templates + injector, write-only evaluation port, scenario API,
+                    scenario library page, launcher options, architecture tests
+Commands run:       ruff, pytest, oxlint, tsc, vite build, seed, browser check (desktop + mobile)
+Results:            130 tests pass on PostgreSQL 16; injection adds under 1 ms to a run
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   The seven other scenarios are listed but cannot be simulated until Phase 8.
+                    Runbooks (Phase 6) must reuse the check ids in services/faults/templates.py.
+```
 
 ---
 

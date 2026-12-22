@@ -46,7 +46,7 @@ RANOps AI simulates a small 5G / Open RAN network, breaks it on purpose, and che
 | 0 | Foundation + skeleton deployment | 🔄 In progress — code and CI done, cloud deploy pending |
 | 1 | Data model + topology | 🔄 Built and tested locally — cloud deploy pending |
 | 2 | Telemetry simulator | 🔄 Built and tested locally — cloud deploy pending |
-| 3 | Fault injection (first 3 scenarios) | ⏳ |
+| 3 | Fault injection (3 scenarios) | 🔄 Built and tested locally — cloud deploy pending |
 | 4 | Detection | ⏳ |
 | 5 | Incidents | ⏳ |
 | 6 | Investigation (deterministic) | ⏳ |

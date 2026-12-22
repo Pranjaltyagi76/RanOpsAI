@@ -176,15 +176,19 @@ telemetry_series(run_id, component_id, metric_name, start_at, interval_seconds, 
 
 - A fault is applied to the generated normal arrays **after** generation, over `[fault_start, fault_end)`.
 - Onset shape: linear ramp over the first 3 points (except `kpi_drift`, which ramps over the whole window, and `cell_outage`/`ru_failure` high, which are steps).
-- Offset is applied to the **target** component and propagated to the impact set with attenuation `α` per hop (*initial default* `α = 0.7`) along the metrics listed in "Propagates to".
+- Offset is applied to the **target** component and propagated to the impact set with attenuation `α` per hop (*initial default* `α = 0.7`) along the metrics listed in "Propagates to". Amounts given for the impact set in §4.2 are applied as listed.
+- A hop is one step between components that show the effect, not one graph edge: a slow link reaches its UE groups in one hop, because the nodes in between only pass the traffic on. Counting all 7 edges would leave 8 % of the fault and make it depend on how the graph is drawn.
+- `add` and `scale` keep the series' own noise. `level` (PRB → 92 %) moves the window's mean to the level and keeps the noise around it.
+- Only the fault window of the affected series changes. Everything else stays bit-identical to the fault-free run of the same seed.
+- The window starts right after the warm-up (point 180), lasts 10–180 points, and ends within the run.
 - Severity levels: `low`, `medium`, `high`.
 
 ### 4.2 Scenario catalogue (*initial defaults*)
 
 | Scenario ID | Root cause label | Target | Injection (low / medium / high) | Propagates to |
 |---|---|---|---|---|
-| `backhaul_degradation` | `transport_link_degradation` | `LINK-BH-*` (MH variant allowed) | latency +30 / +80 / +200 ms; loss +0.5 / +2 / +5 pp | all UE groups downstream: latency, packet loss ↑; throughput −5 / −15 / −30 % |
-| `cell_congestion` | `cell_congestion` | `CELL-*` | traffic ×1.3 / ×1.6 / ×2.0; PRB → 85 / 92 / 98 % | that cell's UE group throughput −10 / −25 / −45 %, latency ↑ |
+| `backhaul_degradation` | `transport_link_degradation` | `LINK-BH-*` (MH variant allowed) | latency +30 / +80 / +200 ms; loss +0.5 / +2 / +5 pp | all UE groups downstream: latency, packet loss ↑ (link offset × α); throughput −5 / −15 / −30 % |
+| `cell_congestion` | `cell_congestion` | `CELL-*` | traffic ×1.3 / ×1.6 / ×2.0; PRB → 85 / 92 / 98 % | that cell's UE group throughput −10 / −25 / −45 %, latency +5 / +15 / +40 ms |
 | `ru_failure` | `radio_unit_failure` | `RU-*` | availability → 90 / 50 % ; high = telemetry stops (NULLs) | its cell availability, throughput, traffic ↓; its UE group throughput ↓ |
 | `handover_failure_spike` | `handover_failure` | `CELL-*` | HO failure +3 / +8 / +15 pp | UE group packet loss slightly ↑ |
 | `radio_interference` | `radio_interference` | `CELL-*` | SINR −4 / −8 / −14 dB | cell + UE group throughput −10 / −25 / −45 % |
@@ -193,6 +197,8 @@ telemetry_series(run_id, component_id, metric_name, start_at, interval_seconds, 
 | `cell_outage` | `cell_outage` | `CELL-*` | step: availability 0, traffic 0, throughput 0 | its UE group active UEs → 0; neighbour cells under same DU traffic +20 % |
 | `kpi_drift` | `kpi_drift` | any component + one applicable metric | linear ramp to Δ = 1.5 / 3 / 5 σ by window end | none |
 | `normal_variation` | `no_fault` | any | harmless spike 2–4 points at +2 / +3 / +4 σ, or load swell ×1.2 | none |
+
+`normal_variation` draws its variation from the run seed. The spike hits one random metric in its bad direction. The swell is possible only for targets with a load metric (backhaul/midhaul/fronthaul link, CU, cell, UE group), and rises and falls back smoothly over the window.
 
 ### 4.3 Hidden vs public data
 
@@ -203,7 +209,9 @@ telemetry_series(run_id, component_id, metric_name, start_at, interval_seconds, 
 | Per-run scenario, target, severity, window, parameters | `evaluation.run_fault_configs` | world side + evaluator |
 | Per-run ground truth (root cause, affected components, symptoms, checks) | `evaluation.scenario_ground_truth` | evaluator only |
 
-Expected affected components = target + impact set members whose metrics are actually modified.
+Expected affected components = target + impact set members whose metrics are actually modified. `normal_variation` expects no affected components, symptoms, or checks: nothing is wrong.
+
+Every run with a scenario, the control included, has the public label "Scenario run". The chosen scenario is passed to the job in memory and written only to the `evaluation` schema.
 
 ### 4.4 Mystery incident
 
@@ -401,6 +409,8 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - Long operations (`POST /simulations`, `/detect`, `/benchmarks`) return `202 Accepted` with `{ "id": …, "status": "queued" }`; clients poll `/status`.
 - Telemetry response: `{ "component_id", "metric", "interval_seconds", "points": [[iso_ts, value|null], …], "downsampled": bool }`. Downsampling: bucket mean, plus min/max per bucket when `include_range=true`.
 - `POST /simulations` takes `topology_id`, `points` (240 to `MAX_RUN_POINTS`), and an optional `seed` from the visitor range (§12). Unknown fields are rejected.
+- Its optional `scenario` object is write-only: `id`, `target_component_id`, `severity` (default `medium`), `duration_points` (10–180, default 60). Errors: `scenario_not_found`, `component_not_found` (404); `scenario_not_available`, `target_not_eligible`, `fault_window_too_long` (422).
+- `GET /scenarios` returns `{ "items": [...] }` without paging: the public part of all ten scenarios, plus `available` (whether it can be simulated yet).
 - Telemetry requires `component_id` and returns `{ "run_id", "component_key", …, "series": [ … ] }`: one item in the shape above per metric (plus `label` and `unit`), or a single one with `metric=`. `from` and `to` are inclusive. A run that is not completed returns 409 `run_not_completed`.
 - Rate limits return 429 `rate_limited`; a full demo returns 503 `run_capacity_reached`.
 - Hidden fields are never part of public response schemas (separate Pydantic models; no `exclude` tricks).
