@@ -44,7 +44,7 @@ RANOps AI simulates a small 5G / Open RAN network, breaks it on purpose, and che
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Foundation + skeleton deployment | 🔄 In progress — code and CI done, cloud deploy pending |
-| 1 | Data model + topology | ⏳ |
+| 1 | Data model + topology | 🔄 Built and tested locally — cloud deploy pending |
 | 2 | Telemetry simulator | ⏳ |
 | 3 | Fault injection (first 3 scenarios) | ⏳ |
 | 4 | Detection | ⏳ |
@@ -113,7 +113,12 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Optional: copy `.env.example` to `backend/.env` and set `DATABASE_URL` / `DIRECT_DATABASE_URL` (a Neon `dev` branch works), then run `.venv\Scripts\alembic upgrade head`.
+The topology page needs PostgreSQL. Copy `.env.example` to `backend/.env`, set `DATABASE_URL` / `DIRECT_DATABASE_URL` (a Neon `dev` branch works), then create the tables and seed them (safe to repeat):
+
+```powershell
+.venv\Scripts\alembic upgrade head
+.venv\Scripts\python -m scripts.seed
+```
 
 **Frontend** (http://localhost:5173)
 
@@ -131,6 +136,8 @@ The frontend calls `http://localhost:8000` by default; override with `VITE_API_B
 cd backend;  .venv\Scripts\ruff check .;  .venv\Scripts\ruff format --check .;  .venv\Scripts\python -m pytest -q
 cd frontend; npm run lint; npm run typecheck; npm run build
 ```
+
+Database tests are skipped unless the `DATABASE_URL` environment variable points at a disposable PostgreSQL database; CI always runs them.
 
 Deployment: [`context/deployment.md`](context/deployment.md).
 

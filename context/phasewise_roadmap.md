@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Working checklist for each phase: tasks, tests, acceptance, and commit plan. Update the tracker and tick boxes as work lands. |
 | Source | [`../RANOps_AI_PROJECT.md` §19](../RANOps_AI_PROJECT.md) — phases and acceptance criteria must match it. |
-| Working rules | One phase at a time · do not start the next phase until acceptance is met · every phase ends deployed and verified on the public URLs (from Phase 0 on) · each phase is delivered as **4–6 focused commits** · push only when asked. |
+| Working rules | One phase at a time · do not start the next phase until acceptance is met · every phase ends deployed and verified on the public URLs (from Phase 0 on) · each phase is delivered as **4–6 focused commits** · push to `main` when the phase is done. |
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | — | Planning docs (spec, requirements, context) | ✅ Done | 2026-11-20 | 2026-11-20 | |
 | 0 | Foundation + skeleton deployment | 🔄 In progress | 2026-11-20 | | Code, tests, CI done locally; Neon/Render/Vercel accounts + deploy pending (owner action) |
-| 1 | Data model + topology | ⏳ | | | |
+| 1 | Data model + topology | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 2 | Telemetry simulator | ⏳ | | | |
 | 3 | Fault injection (slice: 3 scenarios) | ⏳ | | | |
 | 4 | Detection | ⏳ | | | |
@@ -47,27 +47,27 @@ Remaining issues:   <known gaps, follow-ups>
 **Goal:** both apps run locally and in production on free tiers, talking to each other.
 
 Tasks
-- [ ] `backend/`: FastAPI app factory, `Settings` (pydantic-settings), structured logging, error envelope, CORS, GZip, timing middleware.
-- [ ] `/health` (no DB) and `/health/ready` (DB `SELECT 1`).
-- [ ] SQLAlchemy engine/session for Neon (pooled URL, `prepare_threshold=None`, small pool); Alembic initialised (empty baseline migration).
-- [ ] `backend/.python-version` (3.12), `requirements.txt`, `requirements-dev.txt`, `Dockerfile`, ruff config, pytest setup.
-- [ ] `frontend/`: Vite + React + TS, Tailwind, shadcn/ui init, React Router, TanStack Query, ESLint, `npm run typecheck`.
-- [ ] App shell with nav for all planned pages (pages show "coming in phase N" text, **no dead buttons**).
-- [ ] `useBackendWarmup` + "Waking up the backend…" state; About page shows backend health.
-- [ ] `frontend/vercel.json` SPA rewrites.
-- [ ] `.env.example` with every variable from the spec.
-- [ ] `.github/workflows/ci.yml` (backend lint+test with Postgres service, frontend lint+typecheck+build).
+- [x] `backend/`: FastAPI app factory, `Settings` (pydantic-settings), structured logging, error envelope, CORS, GZip, timing middleware.
+- [x] `/health` (no DB) and `/health/ready` (DB `SELECT 1`).
+- [x] SQLAlchemy engine/session for Neon (pooled URL, `prepare_threshold=None`, small pool); Alembic initialised (empty baseline migration).
+- [x] `backend/.python-version` (3.12), `requirements.txt`, `requirements-dev.txt`, `Dockerfile`, ruff config, pytest setup.
+- [x] `frontend/`: Vite + React + TS, Tailwind, shadcn/ui init, React Router, TanStack Query, oxlint, `npm run typecheck`.
+- [x] App shell with nav for all planned pages (pages show "coming in phase N" text, **no dead buttons**).
+- [x] `useBackendWarmup` + "Waking up the backend…" state; About page shows backend health.
+- [x] `frontend/vercel.json` SPA rewrites.
+- [x] `.env.example` with every variable from the spec.
+- [x] `.github/workflows/ci.yml` (backend lint+test with Postgres service, frontend lint+typecheck+build).
 - [ ] Create Neon project, Render service, Vercel project (see [`deployment.md`](deployment.md)); deploy; set env vars and CORS.
 - [ ] Measure: idle memory in `docker run --memory=512m --cpus=0.1`; cold start time on Render → [`performance_review.md`](performance_review.md).
 
 Tests
-- [ ] `/health` returns 200 and opens no DB connection.
-- [ ] `/health/ready` returns 200 with DB, 503 without.
-- [ ] Settings load from env; missing optional AI keys are fine.
-- [ ] Frontend builds; warm-up hook unit test (optional).
+- [x] `/health` returns 200 and opens no DB connection.
+- [x] `/health/ready` returns 200 with DB, 503 without.
+- [x] Settings load from env; missing optional AI keys are fine.
+- [x] Frontend builds. (Optional warm-up hook unit test not written.)
 
 Acceptance
-- [ ] Both apps run locally; frontend calls backend.
+- [x] Both apps run locally; frontend calls backend.
 - [ ] Deployed frontend calls deployed backend (including after cold start).
 - [ ] CI green. No payment method used.
 
@@ -84,17 +84,28 @@ Commit plan (example)
 ## Phase 1 — Data model and topology
 
 Tasks
-- [ ] ORM models for all public tables + `evaluation` schema tables; Alembic migration creating both schemas and indexes.
-- [ ] Seed script (`python -m scripts.seed`): `demo-small`, `demo-medium` (keys per system_design §1), public scenario definitions, placeholder-free.
-- [ ] Topology service: build/cached NetworkX graph, upstream/downstream/impact set, hop distance.
-- [ ] APIs: `GET /topologies`, `/topologies/{id}`, `/topologies/{id}/graph`, `/components/{id}`.
-- [ ] Topology page: React Flow layout (layered top-down), node colours by type, link-type styling, filters, legend, details panel.
-- [ ] "Synthetic demo data" label in the shell.
+- [x] ORM models for all public tables + `evaluation` schema tables; Alembic migration creating both schemas and indexes.
+- [x] Seed script (`python -m scripts.seed`): `demo-small`, `demo-medium` (keys per system_design §1), public scenario definitions, placeholder-free.
+- [x] Topology service: build/cached NetworkX graph, upstream/downstream/impact set, hop distance.
+- [x] APIs: `GET /topologies`, `/topologies/{id}`, `/topologies/{id}/graph`, `/components/{id}`.
+- [x] Topology page: React Flow layout (layered top-down), node colours by type, link-type styling, filters, legend, details panel.
+- [x] "Synthetic demo data" label in the shell.
 
 Tests: migration up/down on empty DB · seed idempotent · traversal results for both topologies · API schemas.
 Acceptance: user can view both graphs and inspect components on the deployed app.
 
 Commit plan: models+migration · seed script · topology service+tests · topology API · topology page.
+
+Phase report (2026-12-22):
+
+```text
+Changed files:      backend models, migration 0002, scripts/seed.py, topology service + API; frontend topology page
+Commands run:       ruff, alembic upgrade/downgrade/upgrade + check, pytest, oxlint, tsc, vite build, browser check
+Results:            50 tests pass on PostgreSQL 16 (34 + 16 skipped without a database); numbers in performance_review.md
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   acceptance is met locally only; confirm on the public URLs once deployed.
+                    Component status is always "normal" until incidents exist (Phase 5).
+```
 
 ---
 

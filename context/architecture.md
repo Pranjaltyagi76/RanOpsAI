@@ -92,12 +92,13 @@ backend/app/
 │   ├── config.py              # Settings (pydantic-settings), reads env vars
 │   ├── logging.py             # structured logging, secret redaction
 │   ├── errors.py              # AppError hierarchy → JSON error envelope
+│   ├── enums.py               # shared domain vocabularies (component types, statuses, severities)
 │   ├── rate_limit.py          # slowapi limiter + per-route limits
 │   └── versions.py            # SIM_VERSION, detector/agent versions
 ├── db/
 │   ├── session.py             # engine (pool_size=3, pre_ping, prepare_threshold=None), SessionLocal
 │   └── base.py                # DeclarativeBase, naming conventions
-├── models/
+├── models/                    # package root re-exports nothing, so hidden models need an explicit import
 │   ├── public/                # topology, runs, telemetry, detections, incidents, investigations, …
 │   └── evaluation/            # run_fault_configs, scenario_hidden, scenario_ground_truth
 ├── schemas/                   # Pydantic request/response models per domain
@@ -105,7 +106,7 @@ backend/app/
 │   ├── health.py              # /health, /health/ready
 │   └── v1/                    # one router per domain + admin
 └── services/
-    ├── topology/              # graph building, traversal, cache
+    ├── topology/              # seeded blueprints, graph traversal, cached reads
     ├── simulation/            # normal generator, run lifecycle, telemetry repository
     ├── faults/                # catalogue, injectors, propagation
     ├── detection/             # stat, iforest, gap, matching
@@ -116,6 +117,8 @@ backend/app/
     ├── benchmarks/            # suites, orchestrator, comparison
     ├── reports/               # HTML rendering (Jinja2 templates + print CSS)
     └── jobs/                  # JobRunner, startup recovery, cleanup
+
+backend/scripts/seed.py        # idempotent upsert of blueprints and public scenario definitions
 ```
 
 ---

@@ -30,7 +30,8 @@ Component keys are stable across runs and seeds; they are what ground truth and 
 
 - Directed edges point **downstream** (towards UEs): `CORE → LINK-BH → CU → LINK-MH → DU → LINK-FH → RU → CELL → UEG`.
 - "Upstream of X" = ancestors of X; "impact set of X" = X plus its descendants.
-- NetworkX `DiGraph` built once per topology and cached in memory (topologies are immutable after seeding).
+- NetworkX `DiGraph` built once per topology and cached in memory by (id, version), so bump the blueprint `version` whenever a seeded topology changes.
+- Component `status` (`normal`, `degraded`, `critical`) is derived at read time, never stored. It is always `normal` until incidents exist (Phase 5).
 
 ### 1.3 Seeded topologies
 
@@ -380,6 +381,9 @@ See project spec §12 for the full table list. Key column types:
 | `telemetry_series` | `values REAL[] NOT NULL`, `start_at TIMESTAMPTZ`, `interval_seconds INT`, `UNIQUE(run_id, component_id, metric_name)` |
 | `detection_results` | `window_start/window_end INT` (point indices) + derived timestamps in API |
 | `investigations` | `diagnosis JSONB`, `UNIQUE(incident_id, agent_version, provider)` (enables caching) |
+| `network_components` | `component_type`, `link_type` TEXT with CHECKs; `link_type` is set exactly when the type is `transport_link` |
+| `scenario_definitions` | `id TEXT PK` = scenario ID (`backhaul_degradation`, …) |
+| `incidents` | `status TEXT CHECK IN (open,investigating,resolved)`, `severity TEXT CHECK IN (low,medium,high,critical)` |
 | `evaluation.*` | lives in schema `evaluation`; FKs to `public.simulation_runs(id) ON DELETE CASCADE` |
 
 IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run.
@@ -390,7 +394,7 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 
 - Base path `/api/v1`. JSON, snake_case.
 - Pagination: `limit` (default 20, max 100), `offset`; response `{ "items": [...], "total": n, "limit": l, "offset": o }`.
-- Errors: `{ "error": { "code": "run_not_found", "message": "…", "details": {} } }` with proper HTTP status.
+- Errors: `{ "error": { "code": "run_not_found", "message": "…", "details": {} } }` with proper HTTP status. Database problems return 503 (`database_not_configured`, `database_unavailable`).
 - Long operations (`POST /simulations`, `/detect`, `/benchmarks`) return `202 Accepted` with `{ "id": …, "status": "queued" }`; clients poll `/status`.
 - Telemetry response: `{ "component_id", "metric", "interval_seconds", "points": [[iso_ts, value|null], …], "downsampled": bool }`. Downsampling: bucket mean, plus min/max per bucket when `include_range=true`.
 - Hidden fields are never part of public response schemas (separate Pydantic models; no `exclude` tricks).

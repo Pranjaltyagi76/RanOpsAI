@@ -96,5 +96,8 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-11-20 | 0 | 12d3ca0 | local-windows (no Docker) | PB-01 | 78 MB working set, idle uvicorn | ✅ | Indicative only; re-measure in Docker 512m / on Render |
 | 2026-11-20 | 0 | 12d3ca0 | local-windows | PB-03 | `import app.main` ≈ 1.2–1.3 s | ✅ | Import time only, not full process start |
 | 2026-11-20 | 0 | 12d3ca0 | local build | PB-15 | 112 KB gzip main chunk (+ small route chunks) | ✅ | `npm run build` output |
+| 2026-12-22 | 1 | 954079a | local-windows (no Docker) | PB-01 | 99 MB working set after serving topology requests | ✅ | Includes NetworkX; indicative only |
+| 2026-12-22 | 1 | 954079a | local-windows, local PostgreSQL 16 | PB-10 | topology graph p95 6.6 ms, p50 3.9 ms (40 warm requests) | ✅ | `X-Process-Time`; no network distance to the database |
+| 2026-12-22 | 1 | 954079a | local build | PB-15 | 112 KB gzip main chunk; topology route 91 KB, loaded on demand | ✅ | React Flow stays out of the main chunk |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.
