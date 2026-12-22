@@ -10,8 +10,10 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import limiter
 from app.db import session as db_session
 from app.main import create_app
+from app.services.jobs.runner import get_job_runner
 from app.services.topology import service as topology_service
 from scripts.seed import seed_all
 
@@ -30,6 +32,7 @@ def _clear_caches() -> None:
     for cached in _CACHED:
         cached.cache_clear()
     topology_service.clear_cache()
+    limiter.reset()
 
 
 @pytest.fixture(autouse=True)
@@ -90,7 +93,29 @@ def db(migrated_engine: Engine) -> Iterator[Session]:
         transaction.rollback()
 
 
+class HeldJobRunner:
+    """Collects jobs so a test decides when they run, inside its own transaction."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._pending: list = []
+
+    def submit(self, job, *args, **kwargs) -> None:
+        self._pending.append((job, args, kwargs))
+
+    def run_all(self) -> None:
+        while self._pending:
+            job, args, kwargs = self._pending.pop(0)
+            job(self._session, *args, **kwargs)
+
+
 @pytest.fixture
-def db_client(client: TestClient, db: Session) -> TestClient:
+def jobs(db: Session) -> HeldJobRunner:
+    return HeldJobRunner(db)
+
+
+@pytest.fixture
+def db_client(client: TestClient, db: Session, jobs: HeldJobRunner) -> TestClient:
     client.app.dependency_overrides[db_session.get_session] = lambda: db
+    client.app.dependency_overrides[get_job_runner] = lambda: jobs
     return client

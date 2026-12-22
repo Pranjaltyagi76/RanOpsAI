@@ -1,12 +1,10 @@
 """Read-only topology endpoints. Topologies are created only by the seed script."""
 
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from fastapi import APIRouter
 
-from app.db.session import get_session
+from app.api.deps import DbSession
 from app.schemas.common import Limit, Offset, Page
 from app.schemas.topology import (
     ComponentDetailResponse,
@@ -20,8 +18,6 @@ from app.schemas.topology import (
 from app.services.topology import service
 
 router = APIRouter(tags=["topology"])
-
-DbSession = Annotated[Session, Depends(get_session)]
 
 
 @router.get("/topologies", response_model=Page[TopologySummaryResponse])

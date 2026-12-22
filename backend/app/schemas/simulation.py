@@ -1,0 +1,70 @@
+"""Simulation API contract. Nothing here may reveal an injected fault."""
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.enums import ComponentType, JobStatus
+from app.core.seeds import VISITOR_SEEDS
+from app.services.simulation.runs import DEFAULT_POINTS, MIN_POINTS
+
+
+class SimulationCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    topology_id: uuid.UUID
+    points: int = Field(
+        default=DEFAULT_POINTS,
+        ge=MIN_POINTS,
+        description="Run length in points of one simulated minute.",
+    )
+    seed: int | None = Field(
+        default=None,
+        ge=VISITOR_SEEDS.start,
+        lt=VISITOR_SEEDS.stop,
+        description="Same topology, length, and seed give identical data. Random if omitted.",
+    )
+
+
+class RunStatusResponse(BaseModel):
+    id: uuid.UUID
+    status: JobStatus
+    stage: str | None
+    error: str | None
+
+
+class RunResponse(RunStatusResponse):
+    label: str
+    topology_id: uuid.UUID
+    topology_key: str
+    topology_name: str
+    is_mystery: bool
+    is_showcase: bool
+    points: int
+    interval_seconds: int
+    random_seed: int
+    simulator_version: str
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+    expires_at: datetime | None
+
+
+class SeriesResponse(BaseModel):
+    metric: str
+    label: str
+    unit: str
+    downsampled: bool
+    points: list[tuple[datetime, float | None]]
+    # Minimum and maximum per point, only with `include_range=true`.
+    range: list[tuple[float | None, float | None]] | None
+
+
+class TelemetryResponse(BaseModel):
+    run_id: uuid.UUID
+    component_id: uuid.UUID
+    component_key: str
+    component_type: ComponentType
+    interval_seconds: int
+    series: list[SeriesResponse]
