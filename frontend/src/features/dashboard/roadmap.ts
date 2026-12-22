@@ -9,7 +9,7 @@ export interface RoadmapPhase {
 /** Mirrors the tracker in context/phasewise_roadmap.md — update both together. */
 export const ROADMAP: RoadmapPhase[] = [
   { phase: 0, name: 'Foundation and skeleton deployment', status: 'in-progress' },
-  { phase: 1, name: 'Data model and topology', status: 'planned' },
+  { phase: 1, name: 'Data model and topology', status: 'in-progress' },
   { phase: 2, name: 'Telemetry simulator', status: 'planned' },
   { phase: 3, name: 'Fault injection (first 3 scenarios)', status: 'planned' },
   { phase: 4, name: 'Anomaly detection', status: 'planned' },
