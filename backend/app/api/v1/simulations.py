@@ -37,6 +37,14 @@ def start_simulation(
         topology_id=body.topology_id,
         points=body.points,
         seed=body.seed,
+        scenario=runs.ScenarioRequest(
+            scenario_id=body.scenario.id,
+            target_component_id=body.scenario.target_component_id,
+            severity=body.scenario.severity,
+            duration_points=body.scenario.duration_points,
+        )
+        if body.scenario
+        else None,
     )
     return _run_response(row)
 

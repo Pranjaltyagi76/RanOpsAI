@@ -113,7 +113,7 @@ def test_failed_run_reports_a_generic_error(
         ({"points": 239}, "validation_error"),
         ({"points": 721}, "run_too_long"),
         ({"seed": 1500}, "validation_error"),
-        ({"scenario": "cell_outage"}, "validation_error"),
+        ({"scenario_id": "cell_outage"}, "validation_error"),
     ],
 )
 def test_invalid_requests_are_rejected(

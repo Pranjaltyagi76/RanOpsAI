@@ -5,9 +5,28 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.enums import ComponentType, JobStatus
+from app.core.enums import ComponentType, FaultSeverity, JobStatus
 from app.core.seeds import VISITOR_SEEDS
-from app.services.simulation.runs import DEFAULT_POINTS, MIN_POINTS
+from app.services.simulation.runs import (
+    DEFAULT_FAULT_POINTS,
+    DEFAULT_POINTS,
+    MAX_FAULT_POINTS,
+    MIN_FAULT_POINTS,
+    MIN_POINTS,
+)
+
+
+class ScenarioInjectionRequest(BaseModel):
+    """Write-only: what was injected is never returned before the run is evaluated."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(description="Scenario id from `GET /scenarios`.")
+    target_component_id: uuid.UUID
+    severity: FaultSeverity = FaultSeverity.MEDIUM
+    duration_points: int = Field(
+        default=DEFAULT_FAULT_POINTS, ge=MIN_FAULT_POINTS, le=MAX_FAULT_POINTS
+    )
 
 
 class SimulationCreateRequest(BaseModel):
@@ -23,7 +42,10 @@ class SimulationCreateRequest(BaseModel):
         default=None,
         ge=VISITOR_SEEDS.start,
         lt=VISITOR_SEEDS.stop,
-        description="Same topology, length, and seed give identical data. Random if omitted.",
+        description="Same topology, scenario, and seed give identical data. Random if omitted.",
+    )
+    scenario: ScenarioInjectionRequest | None = Field(
+        default=None, description="Omitted: normal operation."
     )
 
 
