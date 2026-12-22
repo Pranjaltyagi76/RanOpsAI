@@ -1,0 +1,171 @@
+"""Simulation run lifecycle: create, execute, read, expire."""
+
+import logging
+import secrets
+import time
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import ColumnElement, delete, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.core.enums import JobStatus
+from app.core.errors import AppError, NotFoundError
+from app.core.seeds import VISITOR_SEEDS
+from app.core.versions import SIM_VERSION
+from app.models.public import SimulationRun, Topology
+from app.services.jobs.runner import JobRunner
+from app.services.simulation import telemetry
+from app.services.simulation.generator import SimComponent, SimTopology, generate_normal
+from app.services.topology import service as topology_service
+from app.services.topology.graph import TopologyGraph
+
+logger = logging.getLogger(__name__)
+
+INTERVAL_SECONDS = 60
+DEFAULT_POINTS = 360
+WARMUP_POINTS = 180
+DEFAULT_FAULT_POINTS = 60
+# Shortest run that still fits the warm-up and a default fault window.
+MIN_POINTS = WARMUP_POINTS + DEFAULT_FAULT_POINTS
+NORMAL_RUN_LABEL = "Normal operation"
+
+RunRow = tuple[SimulationRun, Topology]
+
+
+def _not_expired() -> ColumnElement[bool]:
+    return or_(SimulationRun.expires_at.is_(None), SimulationRun.expires_at > func.now())
+
+
+def start_run(
+    session: Session,
+    jobs: JobRunner,
+    settings: Settings,
+    *,
+    topology_id: uuid.UUID,
+    points: int,
+    seed: int | None,
+) -> RunRow:
+    if points > settings.max_run_points:
+        raise AppError(
+            f"A run can have at most {settings.max_run_points} points.",
+            code="run_too_long",
+            status_code=422,
+        )
+    topology = session.get(Topology, topology_id)
+    if topology is None:
+        raise NotFoundError("Topology not found.", code="topology_not_found")
+
+    delete_expired_runs(session)
+    visitor_runs = session.scalar(
+        select(func.count()).select_from(SimulationRun).where(~SimulationRun.is_showcase)
+    )
+    if (visitor_runs or 0) >= settings.max_visitor_runs:
+        session.commit()  # keep the clean-up
+        raise AppError(
+            "The demo is full right now. Runs are deleted after "
+            f"{settings.run_ttl_hours} hours, so please try again later.",
+            code="run_capacity_reached",
+            status_code=503,
+        )
+
+    run = SimulationRun(
+        topology_id=topology.id,
+        label=NORMAL_RUN_LABEL,
+        random_seed=seed if seed is not None else _random_seed(),
+        simulator_version=SIM_VERSION,
+        run_parameters={"points": points, "interval_seconds": INTERVAL_SECONDS},
+        expires_at=datetime.now(UTC) + timedelta(hours=settings.run_ttl_hours),
+    )
+    session.add(run)
+    session.commit()
+    jobs.submit(execute_run, run.id)
+    return run, topology
+
+
+def _random_seed() -> int:
+    return VISITOR_SEEDS.start + secrets.randbelow(len(VISITOR_SEEDS))
+
+
+def execute_run(session: Session, run_id: uuid.UUID) -> None:
+    """Job: generate and store a run's telemetry."""
+    run = session.get(SimulationRun, run_id)
+    if run is None or run.status != JobStatus.QUEUED:
+        return
+    run.status = JobStatus.RUNNING.value
+    run.stage = "simulating"
+    run.started_at = datetime.now(UTC)
+    session.commit()
+
+    started = time.perf_counter()
+    try:
+        loaded = topology_service.get_topology(session, run.topology_id)
+        series = generate_normal(
+            to_sim_topology(loaded), run.random_seed, run.run_parameters["points"]
+        )
+        telemetry.store(session, run, loaded, series)
+        run.status = JobStatus.COMPLETED.value
+    except Exception:
+        logger.exception("simulation failed", extra={"run_id": str(run_id)})
+        session.rollback()
+        run.status = JobStatus.FAILED.value
+        run.error = "The simulation failed unexpectedly."
+    run.stage = None
+    run.completed_at = datetime.now(UTC)
+    session.commit()
+    logger.info(
+        "simulation finished",
+        extra={
+            "run_id": str(run_id),
+            "status": run.status,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        },
+    )
+
+
+def to_sim_topology(loaded: topology_service.LoadedTopology) -> SimTopology:
+    keys = {id_: component.component_key for id_, component in loaded.components.items()}
+    return SimTopology(
+        key=loaded.summary.key,
+        components=tuple(
+            SimComponent(c.component_key, c.component_type, c.link_type)
+            for c in loaded.components.values()
+        ),
+        graph=TopologyGraph(
+            keys.values(), ((keys[edge.source], keys[edge.target]) for edge in loaded.edges)
+        ),
+    )
+
+
+def list_runs(session: Session, *, limit: int, offset: int) -> tuple[list[RunRow], int]:
+    total = session.scalar(select(func.count()).select_from(SimulationRun).where(_not_expired()))
+    rows = session.execute(
+        select(SimulationRun, Topology)
+        .join(Topology, Topology.id == SimulationRun.topology_id)
+        .where(_not_expired())
+        .order_by(SimulationRun.created_at.desc(), SimulationRun.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(run, topology) for run, topology in rows], total or 0
+
+
+def get_run(session: Session, run_id: uuid.UUID) -> RunRow:
+    row = session.execute(
+        select(SimulationRun, Topology)
+        .join(Topology, Topology.id == SimulationRun.topology_id)
+        .where(SimulationRun.id == run_id, _not_expired())
+    ).one_or_none()
+    if row is None:
+        raise NotFoundError("Run not found. It may have expired.", code="run_not_found")
+    return row[0], row[1]
+
+
+def delete_expired_runs(session: Session) -> int:
+    """Telemetry, results, and hidden data go with the run (ON DELETE CASCADE)."""
+    return session.execute(
+        delete(SimulationRun).where(
+            ~SimulationRun.is_showcase, SimulationRun.expires_at <= func.now()
+        )
+    ).rowcount

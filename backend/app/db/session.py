@@ -49,9 +49,14 @@ def _session_factory() -> sessionmaker[Session]:
     return sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
 
 
+def new_session() -> Session:
+    """A session for code outside a request, such as background jobs."""
+    return _session_factory()()
+
+
 def get_session() -> Iterator[Session]:
     """FastAPI dependency yielding a session that is always closed."""
-    session = _session_factory()()
+    session = new_session()
     try:
         yield session
     finally:
