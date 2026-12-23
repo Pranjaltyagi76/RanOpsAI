@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Play } from 'lucide-react'
+import { Database, Play } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
 import { Field, Input, Select } from '@/components/Field'
-import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { scenariosQuery } from '@/features/scenarios/queries'
@@ -227,11 +228,11 @@ export default function NewSimulationPage() {
       {failed?.error ? (
         <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
       ) : !topologies.data || !scenarios.data ? (
-        <Loading label={backendReady ? 'Loading options…' : 'Waiting for the backend…'} />
+        <PageLoading label="Loading options…" />
       ) : topologies.data.items.length === 0 ? (
-        <p className="py-12 text-sm text-muted-foreground">
-          No topologies yet. Seed the database with <code>python -m scripts.seed</code>.
-        </p>
+        <EmptyState icon={Database} title="No topologies yet">
+          The database is still empty. Fill it with <code>python -m scripts.seed</code>.
+        </EmptyState>
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,24rem)]">
           <SimulationForm topologies={topologies.data.items} scenarios={scenarios.data.items} />

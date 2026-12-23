@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { ChartLine } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
 import { Field, Select } from '@/components/Field'
-import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
 import { Button } from '@/components/ui/button'
 import { simulationsQuery } from '@/features/simulations/queries'
 import { useBackendReady } from '@/hooks/useBackendWarmup'
@@ -50,14 +52,19 @@ export default function TelemetryPage() {
       {runs.isError ? (
         <ErrorState error={runs.error} onRetry={() => void runs.refetch()} />
       ) : runs.isPending ? (
-        <Loading label={backendReady ? 'Loading runs…' : 'Waiting for the backend…'} />
+        <PageLoading label="Loading runs…" />
       ) : completed.length === 0 ? (
-        <div className="space-y-4 py-12 text-sm text-muted-foreground">
-          <p>No completed runs yet.</p>
-          <Button asChild>
-            <Link to="/simulations/new">Start a simulation</Link>
-          </Button>
-        </div>
+        <EmptyState
+          icon={ChartLine}
+          title="No completed runs yet"
+          action={
+            <Button asChild>
+              <Link to="/simulations/new">Start a simulation</Link>
+            </Button>
+          }
+        >
+          Its telemetry appears here as soon as the run is done.
+        </EmptyState>
       ) : (
         <RunPicker runs={completed} />
       )}

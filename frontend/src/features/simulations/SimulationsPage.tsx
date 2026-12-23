@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Activity, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
-import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useBackendReady } from '@/hooks/useBackendWarmup'
@@ -77,11 +78,19 @@ export default function SimulationsPage() {
       {runs.isError ? (
         <ErrorState error={runs.error} onRetry={() => void runs.refetch()} />
       ) : runs.isPending ? (
-        <Loading label={backendReady ? 'Loading runs…' : 'Waiting for the backend…'} />
+        <PageLoading label="Loading runs…" />
       ) : runs.data.items.length === 0 ? (
-        <p className="py-12 text-sm text-muted-foreground">
-          No runs yet. Start one to generate telemetry for a whole network.
-        </p>
+        <EmptyState
+          icon={Activity}
+          title="No runs yet"
+          action={
+            <Button asChild>
+              <Link to="/simulations/new">Start the first one</Link>
+            </Button>
+          }
+        >
+          A run generates telemetry for a whole network.
+        </EmptyState>
       ) : (
         <RunsTable runs={runs.data.items} />
       )}

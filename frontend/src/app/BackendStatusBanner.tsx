@@ -22,11 +22,11 @@ export function BackendStatusBanner() {
     return (
       <div
         role="alert"
-        className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
       >
         <CloudOff className="size-4 shrink-0" aria-hidden />
-        <span>Backend unreachable{error ? `: ${error.message}` : '.'}</span>
-        <Button size="sm" variant="outline" className="ml-auto" onClick={() => void retry()}>
+        <span>{error?.message ?? 'Could not reach the backend.'}</span>
+        <Button size="sm" variant="outline" className="ml-auto shrink-0" onClick={() => void retry()}>
           <RotateCw aria-hidden />
           Retry
         </Button>

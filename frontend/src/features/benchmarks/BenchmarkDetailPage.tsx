@@ -4,8 +4,10 @@ import { useParams } from 'react-router'
 
 import { ErrorState } from '@/components/ErrorState'
 import { Fact } from '@/components/Fact'
-import { Loading } from '@/components/Loading'
+import { PageError } from '@/components/PageError'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
+import { ReportLink } from '@/components/ReportLink'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { RunStatusBadge } from '@/features/simulations/RunStatusBadge'
@@ -94,9 +96,15 @@ export default function BenchmarkDetailPage() {
   const query = useQuery({ ...benchmarkQuery(benchmarkId), enabled: backendReady })
 
   if (query.isError)
-    return <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+    return (
+      <PageError
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        back={{ to: '/benchmarks', label: 'All benchmarks' }}
+      />
+    )
   if (query.isPending)
-    return <Loading label={backendReady ? 'Loading benchmark…' : 'Waiting for the backend…'} />
+    return <PageLoading label="Loading benchmark…" />
 
   const benchmark = query.data
   return (
@@ -105,9 +113,12 @@ export default function BenchmarkDetailPage() {
         title={`${benchmark.suite}: ${benchmark.name.toLowerCase()}`}
         description="Every case is generated again from its seed, detected, diagnosed, and scored against the truth."
         actions={
-          <span className="flex gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             {benchmark.is_baseline && <Badge variant="secondary">Baseline</Badge>}
             <RunStatusBadge status={benchmark.status} />
+            {benchmark.status === 'completed' && (
+              <ReportLink kind="benchmarks" id={benchmark.id} />
+            )}
           </span>
         }
       />

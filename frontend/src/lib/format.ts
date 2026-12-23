@@ -34,8 +34,13 @@ const SHARE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
 export const formatShare = (share: number | null) =>
   share === null ? '–' : `${SHARE.format(share * 100)} %`
 
-/** `upstream_congestion` → `Upstream congestion` */
+const ACRONYMS = new Set(['du', 'kpi', 'ru'])
+
+/** `upstream_congestion` → `Upstream congestion`, `ru_failure` → `RU failure` */
 export function readable(name: string): string {
-  const words = name.replaceAll('_', ' ')
+  const words = name
+    .split('_')
+    .map((word) => (ACRONYMS.has(word) ? word.toUpperCase() : word))
+    .join(' ')
   return words.charAt(0).toUpperCase() + words.slice(1)
 }

@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { CircleAlert, SearchX } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
-import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { SeverityBadge } from '@/features/detection/SeverityBadge'
@@ -133,21 +135,31 @@ export default function IncidentsPage() {
         {incidents.isError ? (
           <ErrorState error={incidents.error} onRetry={() => void incidents.refetch()} />
         ) : incidents.isPending ? (
-          <Loading label={backendReady ? 'Loading incidents…' : 'Waiting for the backend…'} />
+          <PageLoading label="Loading incidents…" />
         ) : incidents.data.total === 0 ? (
-          <p className="py-12 text-sm text-muted-foreground">
-            {filtered ? (
-              'No incident matches these filters.'
-            ) : (
-              <>
-                No incidents yet.{' '}
-                <Link to="/simulations/new" className="underline underline-offset-4">
-                  Start a simulation
-                </Link>
-                , then detect anomalies in it.
-              </>
-            )}
-          </p>
+          filtered ? (
+            <EmptyState
+              icon={SearchX}
+              title="No incident matches these filters"
+              action={
+                <Button variant="outline" onClick={() => setParams({}, { replace: true })}>
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={CircleAlert}
+              title="No incidents yet"
+              action={
+                <Button asChild>
+                  <Link to="/simulations/new">Start a simulation</Link>
+                </Button>
+              }
+            >
+              Incidents appear once you detect the anomalies of a simulation.
+            </EmptyState>
+          )
         ) : (
           <div
             aria-busy={incidents.isPlaceholderData}

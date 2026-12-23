@@ -66,7 +66,7 @@ export function SummaryTable({
       <table className="w-full text-sm whitespace-nowrap">
         <thead className="border-b text-xs text-muted-foreground">
           <tr>
-            <th className={HEAD_CLASS}>Metric</th>
+            <th className={`${HEAD_CLASS} sticky left-0 bg-card`}>Metric</th>
             {['Whole suite', ...Object.keys(scenarios).map(readable)].map((name) => (
               <th key={name} scope="col" className={HEAD_CLASS}>
                 {name}
@@ -87,7 +87,7 @@ export function SummaryTable({
             </tr>
             {group.rows.map(([label, value]) => (
               <tr key={label}>
-                <th scope="row" className="px-4 py-2.5 text-left font-normal text-muted-foreground">
+                <th scope="row" className="sticky left-0 min-w-36 bg-card px-4 py-2.5 text-left font-normal whitespace-normal text-muted-foreground sm:whitespace-nowrap">
                   {label}
                 </th>
                 {columns.map((summary, index) => (

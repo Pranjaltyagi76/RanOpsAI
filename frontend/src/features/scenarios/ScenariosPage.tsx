@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { Play } from 'lucide-react'
+import { Database, Play } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
-import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -58,11 +59,11 @@ export default function ScenariosPage() {
       {scenarios.isError ? (
         <ErrorState error={scenarios.error} onRetry={() => void scenarios.refetch()} />
       ) : scenarios.isPending ? (
-        <Loading label={backendReady ? 'Loading scenarios…' : 'Waiting for the backend…'} />
+        <PageLoading label="Loading scenarios…" />
       ) : scenarios.data.items.length === 0 ? (
-        <p className="py-12 text-sm text-muted-foreground">
-          No scenarios yet. Seed the database with <code>python -m scripts.seed</code>.
-        </p>
+        <EmptyState icon={Database} title="No scenarios yet">
+          The database is still empty. Fill it with <code>python -m scripts.seed</code>.
+        </EmptyState>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {scenarios.data.items.map((scenario) => (

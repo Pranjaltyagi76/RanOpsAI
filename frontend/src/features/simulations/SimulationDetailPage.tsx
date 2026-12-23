@@ -4,7 +4,9 @@ import { Link, useParams } from 'react-router'
 import { ErrorState } from '@/components/ErrorState'
 import { Fact } from '@/components/Fact'
 import { Loading } from '@/components/Loading'
+import { PageError } from '@/components/PageError'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
 import { Card, CardContent } from '@/components/ui/card'
 import { DetectionPanel } from '@/features/detection/DetectionPanel'
 import { EvaluationSection } from '@/features/evaluation/EvaluationSection'
@@ -50,9 +52,16 @@ export default function SimulationDetailPage() {
   const backendReady = useBackendReady()
   const run = useQuery({ ...simulationQuery(runId), enabled: backendReady })
 
-  if (run.isError) return <ErrorState error={run.error} onRetry={() => void run.refetch()} />
+  if (run.isError)
+    return (
+      <PageError
+        error={run.error}
+        onRetry={() => void run.refetch()}
+        back={{ to: '/simulations', label: 'All simulations' }}
+      />
+    )
   if (run.isPending)
-    return <Loading label={backendReady ? 'Loading run…' : 'Waiting for the backend…'} />
+    return <PageLoading label="Loading run…" />
 
   return (
     <>

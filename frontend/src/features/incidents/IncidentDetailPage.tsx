@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
+import { CircleCheck } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { ErrorState } from '@/components/ErrorState'
 import { Fact } from '@/components/Fact'
 import { Loading } from '@/components/Loading'
+import { PageError } from '@/components/PageError'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
+import { ReportLink } from '@/components/ReportLink'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DetectionTable } from '@/features/detection/DetectionTable'
@@ -45,6 +49,12 @@ function StatusActions({ incident }: { incident: IncidentDetail }) {
           </Button>
         ))}
       </div>
+      {setStatus.isSuccess && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
+          Saved. The incident is now {setStatus.data.status}.
+        </p>
+      )}
       {setStatus.isError && <ErrorState error={setStatus.error} />}
     </div>
   )
@@ -147,9 +157,15 @@ export default function IncidentDetailPage() {
   const run = useQuery({ ...simulationQuery(runId ?? ''), enabled: runId !== undefined })
 
   if (incident.isError)
-    return <ErrorState error={incident.error} onRetry={() => void incident.refetch()} />
+    return (
+      <PageError
+        error={incident.error}
+        onRetry={() => void incident.refetch()}
+        back={{ to: '/incidents', label: 'All incidents' }}
+      />
+    )
   if (incident.isPending)
-    return <Loading label={backendReady ? 'Loading incident…' : 'Waiting for the backend…'} />
+    return <PageLoading label="Loading incident…" />
 
   return (
     <>
@@ -157,8 +173,11 @@ export default function IncidentDetailPage() {
         title={incident.data.title}
         description={incident.data.summary}
         actions={
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {incident.data.display_id}
+          <span className="flex items-center gap-3">
+            <span className="text-sm text-muted-foreground tabular-nums">
+              {incident.data.display_id}
+            </span>
+            <ReportLink kind="incidents" id={incident.data.id} />
           </span>
         }
       />

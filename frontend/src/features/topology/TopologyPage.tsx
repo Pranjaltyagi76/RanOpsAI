@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
+import { Database } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
 import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useBackendReady } from '@/hooks/useBackendWarmup'
@@ -81,7 +84,7 @@ function TopologyExplorer({ topology }: { topology: TopologySummary }) {
       {runNote}
       <TopologyFilters components={graph.data.nodes} filter={filter} onChange={setFilter} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Card className="h-[70vh] min-h-105 overflow-hidden py-0">
+        <Card className="h-[55vh] min-h-80 overflow-hidden sm:h-[70vh] sm:min-h-105 py-0">
           <TopologyCanvas
             graph={graph.data}
             selectedId={selected?.id ?? null}
@@ -127,7 +130,7 @@ export default function TopologyPage() {
         description="The simulated RAN, from the 5G core at the top down to the user groups."
         actions={
           items.length > 0 && (
-            <div role="group" aria-label="Topology" className="flex gap-2">
+            <div role="group" aria-label="Topology" className="flex flex-wrap gap-2">
               {items.map((item) => (
                 <Button
                   key={item.id}
@@ -147,13 +150,13 @@ export default function TopologyPage() {
       {topologies.isError ? (
         <ErrorState error={topologies.error} onRetry={() => void topologies.refetch()} />
       ) : topologies.isPending ? (
-        <Loading label={backendReady ? 'Loading topologies…' : 'Waiting for the backend…'} />
+        <PageLoading label="Loading topologies…" />
       ) : current ? (
         <TopologyExplorer key={current.id} topology={current} />
       ) : (
-        <p className="py-12 text-sm text-muted-foreground">
-          No topologies yet. Seed the database with <code>python -m scripts.seed</code>.
-        </p>
+        <EmptyState icon={Database} title="No topologies yet">
+          The database is still empty. Fill it with <code>python -m scripts.seed</code>.
+        </EmptyState>
       )}
     </>
   )

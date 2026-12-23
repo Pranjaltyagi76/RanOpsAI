@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Play } from 'lucide-react'
+import { Gauge, Play } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
+import { EmptyState } from '@/components/EmptyState'
 import { ErrorState } from '@/components/ErrorState'
 import { Field, Input, Select } from '@/components/Field'
-import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
+import { PageLoading } from '@/components/PageLoading'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -155,12 +156,14 @@ export default function BenchmarksPage() {
       {failed?.error ? (
         <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
       ) : !suites.data || !benchmarks.data ? (
-        <Loading label={backendReady ? 'Loading benchmarks…' : 'Waiting for the backend…'} />
+        <PageLoading label="Loading benchmarks…" />
       ) : (
         <div className="space-y-6">
           <StartForm suites={suites.data.items} busy={benchmarks.data.items.some(isActive)} />
           {benchmarks.data.items.length === 0 ? (
-            <p className="py-6 text-sm text-muted-foreground">No benchmarks yet.</p>
+            <EmptyState icon={Gauge} title="No benchmarks yet">
+              Run one with the default settings to see how good detection and diagnosis are.
+            </EmptyState>
           ) : (
             <BenchmarksTable benchmarks={benchmarks.data.items} />
           )}

@@ -170,7 +170,7 @@ export function DiagnosisView({ investigation }: { investigation: Investigation 
           </Fact>
         </dl>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Part title="Evidence">
             <EvidenceTable evidence={diagnosis.evidence} />
           </Part>
