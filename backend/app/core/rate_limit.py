@@ -12,6 +12,7 @@ from slowapi.util import get_remote_address
 from app.core.errors import error_body
 
 SIMULATION_LIMIT = "10/hour"
+DETECTION_LIMIT = "30/hour"
 
 # Decorate a route with `@limiter.limit(...)` for a limit stricter than the default.
 limiter = Limiter(key_func=get_remote_address)

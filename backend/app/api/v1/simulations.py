@@ -16,6 +16,7 @@ from app.schemas.simulation import (
     SimulationCreateRequest,
     TelemetryResponse,
 )
+from app.services.detection import service as detection
 from app.services.simulation import runs, telemetry
 
 router = APIRouter(prefix="/simulations", tags=["simulations"])
@@ -64,7 +65,13 @@ def get_simulation(run_id: uuid.UUID, session: DbSession) -> RunResponse:
 @router.get("/{run_id}/status", response_model=RunStatusResponse)
 def get_simulation_status(run_id: uuid.UUID, session: DbSession) -> RunStatusResponse:
     run, _ = runs.get_run(session, run_id)
-    return RunStatusResponse(id=run.id, status=run.status, stage=run.stage, error=run.error)
+    return RunStatusResponse(
+        id=run.id,
+        status=run.status,
+        stage=run.stage,
+        error=run.error,
+        detection_status=run.detection_status,
+    )
 
 
 @router.get("/{run_id}/telemetry", response_model=TelemetryResponse)
@@ -77,6 +84,7 @@ def get_simulation_telemetry(
     end: Annotated[AwareDatetime | None, Query(alias="to")] = None,
     max_points: Annotated[int, Query(ge=10, le=1000)] = 500,
     include_range: bool = False,
+    include_bounds: bool = False,
 ) -> TelemetryResponse:
     run, _ = runs.get_run(session, run_id)
     result = telemetry.read(
@@ -87,6 +95,7 @@ def get_simulation_telemetry(
         start=start,
         end=end,
         max_points=max_points,
+        bounds=detection.normal_range(run) if include_bounds else None,
     )
     return TelemetryResponse(
         run_id=run.id,
@@ -105,6 +114,7 @@ def _run_response(row: runs.RunRow) -> RunResponse:
         status=run.status,
         stage=run.stage,
         error=run.error,
+        detection_status=run.detection_status,
         label=run.label,
         topology_id=topology.id,
         topology_key=topology.key,
@@ -119,6 +129,7 @@ def _run_response(row: runs.RunRow) -> RunResponse:
         started_at=run.started_at,
         completed_at=run.completed_at,
         expires_at=run.expires_at,
+        detected_at=run.detected_at,
     )
 
 
@@ -128,6 +139,13 @@ def _series_response(item: telemetry.SeriesSlice, include_range: bool) -> Series
         (_compact(low), _compact(high))
         for low, high in zip(item.minimums, item.maximums, strict=True)
     ]
+    bounds = None
+    if item.lows is not None or item.highs is not None:
+        nothing = [None] * len(values)
+        bounds = [
+            (_compact(low), _compact(high))
+            for low, high in zip(item.lows or nothing, item.highs or nothing, strict=True)
+        ]
     return SeriesResponse(
         metric=item.metric.name,
         label=item.metric.label,
@@ -135,6 +153,7 @@ def _series_response(item: telemetry.SeriesSlice, include_range: bool) -> Series
         downsampled=item.downsampled,
         points=list(zip(item.timestamps, values, strict=True)),
         range=value_range if include_range else None,
+        bounds=bounds,
     )
 
 

@@ -30,7 +30,10 @@ class SimulationRun(Base):
     """Stores nothing that reveals the injected fault: that lives in `evaluation`."""
 
     __tablename__ = "simulation_runs"
-    __table_args__ = (one_of("status", JobStatus),)
+    __table_args__ = (
+        one_of("status", JobStatus),
+        one_of("detection_status", JobStatus),
+    )
 
     id: Mapped[UuidPk]
     topology_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("topologies.id"), index=True)
@@ -48,6 +51,11 @@ class SimulationRun(Base):
     completed_at: Mapped[Timestamp | None]
     # NULL means the run never expires (showcase runs).
     expires_at: Mapped[Timestamp | None] = mapped_column(index=True)
+    # Latest detection job; NULL means detection was never started.
+    detection_status: Mapped[str | None] = mapped_column(Text)
+    detected_at: Mapped[Timestamp | None]
+    # Versions and settings, kept even when nothing was detected.
+    detector_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class TelemetrySeries(Base):

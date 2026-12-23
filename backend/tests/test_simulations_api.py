@@ -58,7 +58,13 @@ def test_run_goes_from_queued_to_completed(
     jobs.run_all()
 
     status = db_client.get(f"{URL}/{run['id']}/status").json()
-    assert status == {"id": run["id"], "status": "completed", "stage": None, "error": None}
+    assert status == {
+        "id": run["id"],
+        "status": "completed",
+        "stage": None,
+        "error": None,
+        "detection_status": None,
+    }
     detail = db_client.get(f"{URL}/{run['id']}").json()
     assert detail["started_at"] <= detail["completed_at"]
     lifetime = datetime.fromisoformat(detail["expires_at"]) - datetime.now(UTC)

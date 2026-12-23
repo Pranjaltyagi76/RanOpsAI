@@ -54,6 +54,8 @@ class RunStatusResponse(BaseModel):
     status: JobStatus
     stage: str | None
     error: str | None
+    # None: detection was never started.
+    detection_status: JobStatus | None
 
 
 class RunResponse(RunStatusResponse):
@@ -71,6 +73,7 @@ class RunResponse(RunStatusResponse):
     started_at: datetime | None
     completed_at: datetime | None
     expires_at: datetime | None
+    detected_at: datetime | None
 
 
 class SeriesResponse(BaseModel):
@@ -81,6 +84,9 @@ class SeriesResponse(BaseModel):
     points: list[tuple[datetime, float | None]]
     # Minimum and maximum per point, only with `include_range=true`.
     range: list[tuple[float | None, float | None]] | None
+    # Lowest and highest normal value per point, only with `include_bounds=true`.
+    # A side is null when the detector does not watch it, or has too little history.
+    bounds: list[tuple[float | None, float | None]] | None
 
 
 class TelemetryResponse(BaseModel):

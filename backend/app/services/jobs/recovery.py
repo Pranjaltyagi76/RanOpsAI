@@ -24,6 +24,11 @@ def recover(session: Session) -> None:
         .where(SimulationRun.status.in_(_UNFINISHED))
         .values(status=JobStatus.FAILED.value, stage=None, error=INTERRUPTED)
     ).rowcount
+    detections = session.execute(
+        update(SimulationRun)
+        .where(SimulationRun.detection_status.in_(_UNFINISHED))
+        .values(detection_status=JobStatus.FAILED.value, stage=None)
+    ).rowcount
     benchmarks = session.execute(
         update(BenchmarkRun)
         .where(BenchmarkRun.status.in_(_UNFINISHED))
@@ -33,7 +38,12 @@ def recover(session: Session) -> None:
     session.commit()
     logger.info(
         "start-up recovery",
-        extra={"runs_failed": runs, "benchmarks_failed": benchmarks, "runs_expired": expired},
+        extra={
+            "runs_failed": runs,
+            "detections_failed": detections,
+            "benchmarks_failed": benchmarks,
+            "runs_expired": expired,
+        },
     )
 
 

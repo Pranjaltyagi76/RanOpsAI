@@ -1,6 +1,7 @@
 """Telemetry storage and reads. One database row per series, never per point (ADR-02)."""
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -19,6 +20,9 @@ from app.services.topology.service import LoadedTopology
 # Fixed, so a run's timestamps are as reproducible as its values.
 RUN_EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
 
+_Limit = NDArray[np.float64] | None
+Bounds = Callable[[str, NDArray[np.float64]], tuple[_Limit, _Limit]]
+
 
 @dataclass(frozen=True)
 class SeriesSlice:
@@ -28,6 +32,9 @@ class SeriesSlice:
     minimums: list[float | None]
     maximums: list[float | None]
     downsampled: bool
+    # Lowest and highest normal value per point; None for a side that is not watched.
+    lows: list[float | None] | None = None
+    highs: list[float | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -57,6 +64,21 @@ def store(
     )
 
 
+def load(session: Session, run: SimulationRun, topology: LoadedTopology) -> Telemetry:
+    """All series of a run at full resolution; missing points are NaN."""
+    rows = session.execute(
+        select(
+            TelemetrySeries.component_id, TelemetrySeries.metric_name, TelemetrySeries.values
+        ).where(TelemetrySeries.run_id == run.id)
+    )
+    return {
+        (topology.components[component_id].component_key, metric): np.array(
+            values, dtype=np.float32
+        )
+        for component_id, metric, values in rows
+    }
+
+
 def read(
     session: Session,
     run: SimulationRun,
@@ -66,8 +88,12 @@ def read(
     start: datetime | None,
     end: datetime | None,
     max_points: int,
+    bounds: Bounds | None = None,
 ) -> ComponentTelemetry:
-    """Series of one component, limited to [start, end] and averaged down to `max_points`."""
+    """Series of one component, limited to [start, end] and averaged down to `max_points`.
+
+    `bounds` computes the normal range of a whole series; it is then cut and averaged alike.
+    """
     if run.status != JobStatus.COMPLETED:
         raise AppError("This run has no telemetry yet.", code="run_not_completed", status_code=409)
     component = session.get(NetworkComponent, component_id)
@@ -88,15 +114,20 @@ def read(
     return ComponentTelemetry(
         component=component,
         interval_seconds=rows[0].interval_seconds,
-        series=[_slice(row, start, end, max_points) for row in rows],
+        series=[_slice(row, start, end, max_points, bounds) for row in rows],
     )
 
 
 def _slice(
-    row: TelemetrySeries, start: datetime | None, end: datetime | None, max_points: int
+    row: TelemetrySeries,
+    start: datetime | None,
+    end: datetime | None,
+    max_points: int,
+    bounds: Bounds | None,
 ) -> SeriesSlice:
     interval = timedelta(seconds=row.interval_seconds)
     values = np.array(row.values, dtype=np.float64)  # None becomes NaN
+    limits = bounds(row.metric_name, values) if bounds else (None, None)
     # First point at or after `start`; last point at or before `end`.
     first = max(0, -((row.start_at - start) // interval)) if start else 0
     stop = max(0, (end - row.start_at) // interval + 1) if end else len(values)
@@ -104,6 +135,10 @@ def _slice(
 
     bucket = max(1, -(-len(values) // max_points))
     means, minimums, maximums = downsample(values, bucket)
+    lows, highs = (
+        None if limit is None else _nan_to_none(downsample(limit[first:stop], bucket)[0])
+        for limit in limits
+    )
     return SeriesSlice(
         metric=METRICS[row.metric_name],
         timestamps=[
@@ -113,6 +148,8 @@ def _slice(
         minimums=_nan_to_none(minimums),
         maximums=_nan_to_none(maximums),
         downsampled=bucket > 1,
+        lows=lows,
+        highs=highs,
     )
 
 
