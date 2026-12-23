@@ -1,91 +1,250 @@
-import { CheckCircle2, Circle, LoaderCircle } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Activity, CircleCheck, Plus } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 
+import { EmptyState } from '@/components/EmptyState'
+import { ErrorState } from '@/components/ErrorState'
 import { PageHeader } from '@/components/PageHeader'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { cn } from '@/lib/utils'
-import { type PhaseStatus, ROADMAP } from './roadmap'
+import { PageLoading } from '@/components/PageLoading'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { IncidentLinks } from '@/features/incidents/IncidentLinks'
+import { RunStatusBadge } from '@/features/simulations/RunStatusBadge'
+import { useBackendReady } from '@/hooks/useBackendWarmup'
+import { formatDateTime, formatNumber } from '@/lib/format'
+import type { Dashboard } from '@/types/dashboard'
+import type { SimulationRun } from '@/types/simulation'
+import { dashboardQuery } from './queries'
 
 const WORKFLOW = [
-  ['Simulate', 'A small 5G / Open RAN topology produces deterministic synthetic telemetry.'],
-  ['Inject', 'A controlled fault — or a blind Mystery incident — alters the telemetry.'],
-  ['Detect', 'Robust statistics, Isolation Forest, a drift check, and a data-gap detector flag anomalies.'],
-  ['Group', 'Related detections are grouped into incidents using topology and time.'],
-  ['Investigate', 'An evidence-grounded workflow proposes a root cause, or abstains.'],
-  ['Evaluate', 'The diagnosis is scored against hidden ground truth it never saw.'],
+  ['Simulate', 'A small 5G / Open RAN network produces repeatable synthetic telemetry.'],
+  ['Inject', 'A controlled fault, or a secret Mystery incident, changes the telemetry.'],
+  ['Detect', 'Four detectors look for jumps, slow drifts, odd combinations, and missing data.'],
+  ['Group', 'Detections that are close in time and in the network become one incident.'],
+  ['Investigate', 'Fixed rules look for the cause and show their evidence, or say they are not sure.'],
+  ['Evaluate', 'The diagnosis is scored against the truth, which it never saw.'],
 ] as const
 
-const STATUS_STYLE: Record<PhaseStatus, { label: string; className: string; icon: typeof Circle }> =
-  {
-    done: { label: 'Done', className: 'text-success', icon: CheckCircle2 },
-    'in-progress': { label: 'In progress', className: 'text-info', icon: LoaderCircle },
-    planned: { label: 'Planned', className: 'text-muted-foreground', icon: Circle },
-  }
+const measure = (value: number | null, unit: string) =>
+  value === null ? 'No data' : `${formatNumber(Number(value.toFixed(2)))} ${unit}`
+
+function Metric({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <Card className="gap-1 px-4 py-4">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-2xl font-semibold tracking-tight tabular-nums">{value}</dd>
+      <dd className="text-xs text-muted-foreground">{note}</dd>
+    </Card>
+  )
+}
+
+function Metrics({ data }: { data: Dashboard }) {
+  const { network } = data
+  return (
+    <section aria-labelledby="metrics-heading" className="space-y-3">
+      <h2 id="metrics-heading" className="sr-only">
+        Key numbers
+      </h2>
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-6">
+        <Metric label="Simulations" value={formatNumber(data.simulations)} note="By all visitors" />
+        <Metric
+          label="Active incidents"
+          value={formatNumber(data.unresolved_incidents)}
+          note="Not resolved yet"
+        />
+        <Metric label="Anomalies" value={formatNumber(data.anomalies)} note="In all simulations" />
+        {network && (
+          <>
+            <Metric
+              label="Availability"
+              value={measure(network.availability_pct, '%')}
+              note="All components"
+            />
+            <Metric
+              label="Latency"
+              value={measure(network.latency_ms, 'ms')}
+              note="As users see it"
+            />
+            <Metric
+              label="Packet loss"
+              value={measure(network.packet_loss_pct, '%')}
+              note="As users see it"
+            />
+          </>
+        )}
+      </dl>
+      {network && (
+        <p className="text-xs text-muted-foreground">
+          Synthetic data. Availability, latency, and packet loss are averages over the whole{' '}
+          <Link
+            to={`/simulations/${network.run.id}`}
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            newest completed simulation
+          </Link>
+          .
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Panel({
+  id,
+  title,
+  link,
+  children,
+}: {
+  id: string
+  title: string
+  link: { to: string; label: string }
+  children: ReactNode
+}) {
+  return (
+    <section aria-labelledby={`${id}-heading`} className="min-w-0 space-y-3">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 id={`${id}-heading`} className="text-lg font-semibold">
+          {title}
+        </h2>
+        <Link
+          to={link.to}
+          className="shrink-0 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          {link.label}
+        </Link>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function LatestRuns({ runs }: { runs: SimulationRun[] }) {
+  return (
+    <Card className="gap-0 py-0">
+      <ul>
+        {runs.map((run) => (
+          <li key={run.id} className="border-b last:border-0">
+            <Link
+              to={`/simulations/${run.id}`}
+              className="flex items-center justify-between gap-3 px-4 py-3 text-sm outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="min-w-0">
+                <span className="block font-medium">{run.label}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {run.topology_name}, {formatDateTime(run.created_at)}
+                </span>
+              </span>
+              <RunStatusBadge status={run.status} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function Overview({ data }: { data: Dashboard }) {
+  if (data.simulations === 0)
+    return (
+      <EmptyState
+        icon={Activity}
+        title="No simulations yet"
+        action={
+          <Button asChild>
+            <Link to="/simulations/new">Start the first one</Link>
+          </Button>
+        }
+      >
+        Simulations are deleted after a day. Start one, detect its anomalies, and investigate what
+        went wrong.
+      </EmptyState>
+    )
+  return (
+    <>
+      <Metrics data={data} />
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
+        <Panel
+          id="severe"
+          title="Severe incidents"
+          link={{ to: '/incidents', label: 'All incidents' }}
+        >
+          {data.severe_incidents.length === 0 ? (
+            <EmptyState icon={CircleCheck} title="No severe incident is active">
+              High and critical incidents appear here until they are resolved.
+            </EmptyState>
+          ) : (
+            <Card className="gap-0 py-0">
+              <IncidentLinks incidents={data.severe_incidents} />
+            </Card>
+          )}
+        </Panel>
+        <Panel
+          id="latest"
+          title="Latest simulations"
+          link={{ to: '/simulations', label: 'All simulations' }}
+        >
+          <LatestRuns runs={data.latest_runs} />
+        </Panel>
+      </div>
+    </>
+  )
+}
+
+function HowItWorks() {
+  return (
+    <section aria-labelledby="workflow-heading" className="space-y-3">
+      <h2 id="workflow-heading" className="text-lg font-semibold">
+        How it works
+      </h2>
+      <Card className="py-5">
+        <CardContent className="px-5">
+          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {WORKFLOW.map(([step, text], index) => (
+              <li key={step} className="flex gap-3">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+                  {index + 1}
+                </span>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium">{step}</p>
+                  <p className="text-sm text-muted-foreground">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </CardContent>
+      </Card>
+    </section>
+  )
+}
 
 export default function DashboardPage() {
+  const backendReady = useBackendReady()
+  const dashboard = useQuery({ ...dashboardQuery, enabled: backendReady })
+
   return (
     <>
       <PageHeader
         title="RANOps AI"
-        description="A simulated 5G / Open RAN operations platform: synthetic telemetry, fault injection, anomaly detection, and evidence-grounded incident investigation — scored honestly against hidden ground truth."
+        description="Break a simulated 5G / Open RAN network, find out what went wrong, and see how good the diagnosis is."
+        actions={
+          <Button asChild>
+            <Link to="/simulations/new">
+              <Plus aria-hidden />
+              New simulation
+            </Link>
+          </Button>
+        }
       />
-
-      <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle className="text-base">How it works</CardTitle>
-            <CardDescription>The pipeline every simulation run goes through.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ol className="grid gap-4 sm:grid-cols-2">
-              {WORKFLOW.map(([step, text], index) => (
-                <li key={step} className="flex gap-3">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
-                    {index + 1}
-                  </span>
-                  <div className="space-y-0.5">
-                    <p className="text-sm font-medium">{step}</p>
-                    <p className="text-sm text-muted-foreground">{text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="text-base">Build progress</CardTitle>
-            <CardDescription>
-              Live metrics replace this panel once simulations exist.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-2">
-              {ROADMAP.map(({ phase, name, status }) => {
-                const style = STATUS_STYLE[status]
-                const Icon = style.icon
-                return (
-                  <li key={phase} className="flex items-center gap-2 text-sm">
-                    <Icon
-                      className={cn('size-4 shrink-0', style.className)}
-                      aria-label={style.label}
-                    />
-                    <span className="w-6 tabular-nums text-muted-foreground">{phase}</span>
-                    <span className={cn(status === 'planned' && 'text-muted-foreground')}>
-                      {name}
-                    </span>
-                    {status === 'in-progress' && (
-                      <Badge variant="secondary" className="ml-auto">
-                        Now
-                      </Badge>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </CardContent>
-        </Card>
+      <div className="space-y-8">
+        {dashboard.isError ? (
+          <ErrorState error={dashboard.error} onRetry={() => void dashboard.refetch()} />
+        ) : dashboard.isPending ? (
+          <PageLoading label="Loading the latest numbers…" />
+        ) : (
+          <Overview data={dashboard.data} />
+        )}
+        <HowItWorks />
       </div>
     </>
   )
