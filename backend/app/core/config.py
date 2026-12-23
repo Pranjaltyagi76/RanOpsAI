@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     rate_limit_default: str = "120/minute"
     admin_token: str | None = Field(default=None, repr=False)
 
+    # Set by Render; recorded with every benchmark.
+    render_git_commit: str | None = None
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

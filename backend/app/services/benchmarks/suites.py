@@ -21,6 +21,10 @@ class Suite:
     blueprints: tuple[TopologyBlueprint, ...]
     seeds: range
 
+    @property
+    def size(self) -> int:
+        return len(self.scenario_ids) * len(self.blueprints) * len(self.seeds)
+
 
 @dataclass(frozen=True)
 class Case:
@@ -36,6 +40,9 @@ SLICE_V1 = Suite(
     (DEMO_SMALL, DEMO_MEDIUM),
     range(1, 6),
 )
+
+# What the server offers. A suite here has at most 30 cases (context/benchmark.md §2).
+SUITES = {suite.name: suite for suite in (SLICE_V1,)}
 
 
 def cases(suite: Suite) -> Iterator[Case]:
