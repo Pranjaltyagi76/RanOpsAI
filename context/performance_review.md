@@ -111,7 +111,8 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-12-23 | 4 | d0f061d | local-windows, local PostgreSQL 16 | PB-10 | detections p95 10 ms; telemetry with normal range p95 32 ms (40 warm requests each) | ✅ | `X-Process-Time` |
 | 2026-12-23 | 4 | d0f061d | local PostgreSQL 16 | PB-12 | 0.16 MB row data per run; 17 detections add 8 KB | ✅ | Without indexes |
 | 2026-12-23 | 4 | d0f061d | local build | PB-15 | 113 KB gzip main chunk; charts 117 KB, loaded on demand | ✅ |  |
-| 2026-12-23 | 5 | f4e6eb6 | local-windows, local PostgreSQL 16 | PB-10 | incident list p95 16 ms, incident detail p95 18 ms (20 warm requests each) | ✅ | `X-Process-Time` |
+| 2026-12-23 | 5 | f4e6eb6 | local-windows, local PostgreSQL 16 | PB-06 | 0.48–0.53 s with incident creation (3 repeats on one `demo-medium` run); 12.6 s for the first detection after a start, which trains the model | — | Not the free instance; measure on Render |
+| 2026-12-23 | 5 | f4e6eb6 | local-windows, local PostgreSQL 16 | PB-10 | incident list p95 16 ms, incident detail p95 18 ms, topology graph with a run p95 18 ms (20 warm requests each) | ✅ | `X-Process-Time` |
 | 2026-12-23 | 5 | f4e6eb6 | local build | PB-15 | 113 KB gzip main chunk; incident list 4 KB, incident detail 3 KB, loaded on demand | ✅ | The detail page also loads the shared topology and chart chunks |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.
