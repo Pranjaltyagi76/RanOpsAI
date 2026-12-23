@@ -18,7 +18,7 @@
 | 2 | Telemetry simulator | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 3 | Fault injection (slice: 3 scenarios) | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 4 | Detection | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
-| 5 | Incidents | ⏳ | | | |
+| 5 | Incidents | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 6 | Investigation (deterministic) | ⏳ | | | |
 | 7 | Evaluation + benchmarks (slice complete) | ⏳ | | | |
 | 8 | Remaining scenarios + Mystery + optional AI | ⏳ | | | |
@@ -196,9 +196,30 @@ Remaining issues:   Groups are computed but not stored or shown until Phase 5.
 
 ## Phase 5 — Incidents
 
-Tasks: incident creation from groups · detection-derived titles · incidents API (list/filter/detail/PATCH) · incidents page + timeline + evidence · topology highlighting.
+Tasks
+- [x] Incident creation from groups, with detection-derived titles.
+- [x] Incidents API (list/filter/detail/PATCH).
+- [x] Incidents page, detail page with timeline and evidence.
+- [x] Topology highlighting.
+
 Tests: titles never contain scenario IDs/labels · filters · PATCH status transitions.
 Acceptance: user navigates detection → incident detail.
+
+Phase report (2026-12-23):
+
+```text
+Changed files:      incident creation in the detection job, incidents API, migration 0004,
+                    component status per run, incident list and detail pages, topology highlighting
+Commands run:       ruff, pytest, alembic up/down/check, oxlint, tsc, vite build,
+                    browser check (desktop + mobile)
+Results:            203 tests pass on PostgreSQL 16; budgets are in performance_review.md
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   Runs detected before migration 0004 have detections but no incidents until
+                    detection runs again.
+                    A congestion fault can give two incidents when its signs pause for more than
+                    five points.
+                    Anyone can change the status of a visitor's incident: the demo has no accounts.
+```
 
 ---
 

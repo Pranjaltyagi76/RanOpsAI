@@ -117,7 +117,7 @@ backend/app/
     ├── simulation/            # normal generator, run lifecycle, telemetry repository
     ├── faults/                # scenarios (public part), templates (hidden part), injector
     ├── detection/             # stat, iforest, gap, engine (all three in memory), job + results
-    ├── incidents/             # grouping, titles, incident repository
+    ├── incidents/             # grouping, title + summary, storage, status changes, component status
     ├── investigation/         # context builder, providers, LangGraph graph
     ├── runbooks/              # catalogue loader, keyword retrieval
     ├── evaluation/            # writer (port), repository, detection matching + metrics, scorers
@@ -148,7 +148,8 @@ UI polls /simulations/{id}/status ◀──────┘
                                      status = completed
 UI ──POST /simulations/{id}/detect──▶ detection.run(run_id)  (job)
                                      reads telemetry_series → stat/iforest/gap → detection_results
-                                     incidents.group(run_id) → incidents
+                                     incidents.replace_incidents() → incidents (same job and transaction)
+UI ──PATCH /incidents/{id}──▶ incidents.set_status()
 UI ──POST /incidents/{id}/investigate──▶ investigation.investigate(incident_id, provider)
                                      context builder (whitelist) → LangGraph → investigations
 UI ──POST /simulations/{id}/evaluate──▶ evaluation.evaluate(run_id)
@@ -240,7 +241,7 @@ Conventions:
 | simulation_runs | simulation | simulation, jobs, detection (its own state columns) | all (label not readable by investigation) |
 | telemetry_series | simulation | simulation | detection, investigation, api |
 | detection_results | detection | detection | incidents, investigation, api |
-| incidents | incidents | incidents | investigation, api |
+| incidents | incidents | incidents (called by the detection job and the API) | investigation, api |
 | investigations | investigation | investigation | evaluation, api |
 | evaluation.* | evaluation | evaluation.writer | evaluation.repository only |
 | evaluation_results | evaluation | evaluation | api (after evaluation) |

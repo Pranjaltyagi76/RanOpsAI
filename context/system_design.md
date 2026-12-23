@@ -31,7 +31,7 @@ Component keys are stable across runs and seeds; they are what ground truth and 
 - Directed edges point **downstream** (towards UEs): `CORE → LINK-BH → CU → LINK-MH → DU → LINK-FH → RU → CELL → UEG`.
 - "Upstream of X" = ancestors of X; "impact set of X" = X plus its descendants.
 - NetworkX `DiGraph` built once per topology and cached in memory by (id, version), so bump the blueprint `version` whenever a seeded topology changes.
-- Component `status` (`normal`, `degraded`, `critical`) is derived at read time, never stored. It is always `normal` until incidents exist (Phase 5).
+- Component `status` (`normal`, `degraded`, `critical`) is derived at read time, never stored. All runs share a topology, so status exists only for one run (`run_id=` on the topology endpoints): a component in an unresolved incident of that run is `degraded`, or `critical` if one of its own detections there is critical. Without a run every component is `normal`.
 
 ### 1.3 Seeded topologies
 
@@ -264,6 +264,13 @@ anomaly       = breach on P = 3 consecutive points → one detection spanning th
 3. Connected components of the "related" graph (union-find) become incidents.
 4. Incident window = min start … max end; severity = max detection severity; `component_ids` = union.
 5. Title = `"<dominant metric label> anomaly on <most upstream component> + N related components"`.
+   - Most upstream = fewest components between it and the core; ties go to the earliest detection.
+   - The dominant metric is taken from the detections **of that component**, so a title never names a metric the component does not have: highest severity first, then `stat` before other detectors, then highest score. A multivariate detection counts only if the component has no other, and lends its top feature.
+   - Title and summary are worded from detections alone, never from the run or its scenario.
+6. Incidents are numbered from 1 within a run in order of their first detection (`INC-0001`).
+7. The detection job stores detections and incidents in one transaction. Detecting again replaces both, including the status of the incidents.
+
+Incident status: `open → investigating | resolved`, `investigating → open | resolved`, `resolved → open` (reopen). Setting the current status again changes nothing.
 
 ### 5.5 Detection evaluation (matching rules)
 
@@ -394,11 +401,11 @@ See project spec §12 for the full table list. Key column types:
 |---|---|
 | `simulation_runs` | `id UUID PK`, `status TEXT CHECK IN (queued,running,completed,failed)`, `stage TEXT`, `random_seed BIGINT`, `is_mystery BOOL`, `is_showcase BOOL`, `expires_at TIMESTAMPTZ NULL`, `detection_status TEXT NULL` (same values as `status`; `NULL` = never started), `detected_at TIMESTAMPTZ NULL`, `detector_config JSONB NULL` |
 | `telemetry_series` | `values REAL[] NOT NULL`, `start_at TIMESTAMPTZ`, `interval_seconds INT`, `UNIQUE(run_id, component_id, metric_name)` |
-| `detection_results` | `window_start/window_end INT` (point indices) + derived timestamps in API |
+| `detection_results` | `window_start/window_end INT` (point indices) + derived timestamps in API; `incident_id` FK `ON DELETE CASCADE` |
 | `investigations` | `diagnosis JSONB`, `UNIQUE(incident_id, agent_version, provider)` (enables caching) |
 | `network_components` | `component_type`, `link_type` TEXT with CHECKs; `link_type` is set exactly when the type is `transport_link` |
 | `scenario_definitions` | `id TEXT PK` = scenario ID (`backhaul_degradation`, …) |
-| `incidents` | `status TEXT CHECK IN (open,investigating,resolved)`, `severity TEXT CHECK IN (low,medium,high,critical)` |
+| `incidents` | `status TEXT CHECK IN (open,investigating,resolved)`, `severity TEXT CHECK IN (low,medium,high,critical)`, `number INT` with `UNIQUE(run_id, number)`, `component_ids JSONB` (nearest to the core first), `started_at/ended_at` in simulated time |
 | `evaluation.*` | lives in schema `evaluation`; FKs to `public.simulation_runs(id) ON DELETE CASCADE` |
 
 IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run.
@@ -418,8 +425,11 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - Telemetry requires `component_id` and returns `{ "run_id", "component_key", …, "series": [ … ] }`: one item in the shape above per metric (plus `label` and `unit`), or a single one with `metric=`. `from` and `to` are inclusive. A run that is not completed returns 409 `run_not_completed`.
 - `GET /detectors` lists the detectors with version and settings.
 - `POST /simulations/{id}/detect` takes optional `threshold` and `persistence` for `stat`; running it again replaces the results. It returns the run status, where `status` stays `completed` and `detection_status` is `queued`. Errors (409): `run_not_completed`, `detection_in_progress`.
-- `GET /simulations/{id}/detections` is paged, ordered by time, and filters by `component_id` and `detector`. Before detection has completed it returns 409 `detection_not_completed`.
+- `GET /simulations/{id}/detections` is paged, ordered by time, and filters by `component_id`, `incident_id`, and `detector`. Before detection has completed it returns 409 `detection_not_completed`.
 - Telemetry with `include_bounds=true` adds `bounds`: the lowest and highest value `stat` accepts per point (`null` for a side it does not watch).
+- `GET /incidents` is paged, newest run first, and filters by `run_id`, `severity`, `status`, `component_key`, and simulated time (`from`/`to`: incidents active at some moment of the range). `GET /incidents/{id}` adds the affected components and `allowed_statuses`; the evidence is `GET /simulations/{run_id}/detections?incident_id=`.
+- `PATCH /incidents/{id}` takes only `status`. Errors: `incident_not_found` (404, also when the run has expired); `invalid_status_transition`, `showcase_read_only` (409). Detecting on a showcase run is refused with the same code.
+- `GET /topologies/{id}/graph` and `GET /components/{id}` take an optional `run_id` for the status of components in that run; a run of another topology returns 422 `run_topology_mismatch`.
 - Rate limits return 429 `rate_limited`; a full demo returns 503 `run_capacity_reached`.
 - Hidden fields are never part of public response schemas (separate Pydantic models; no `exclude` tricks).
 
