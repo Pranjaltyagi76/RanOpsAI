@@ -3,6 +3,7 @@
 Import this module inside functions only: LangGraph is slow to import and uses much memory.
 """
 
+import logging
 from collections.abc import Callable
 from typing import TypedDict
 
@@ -16,10 +17,16 @@ from app.services.investigation.diagnosis import (
     Hypothesis,
     RecommendedCheck,
 )
-from app.services.investigation.providers import InvestigationProvider
+from app.services.investigation.providers import (
+    DemoInvestigationProvider,
+    InvestigationProvider,
+    ProviderFailedError,
+)
 from app.services.investigation.summaries import summarize
 from app.services.runbooks.catalogue import NO_FAULT, Runbook, runbooks
 from app.services.runbooks.retrieval import retrieve
+
+logger = logging.getLogger(__name__)
 
 
 class State(TypedDict, total=False):
@@ -28,6 +35,7 @@ class State(TypedDict, total=False):
     finding: reasoning.TopologyFinding
     retrieved: list[Runbook]
     proposals: list[reasoning.Proposal]
+    is_fallback: bool
     hypotheses: list[Hypothesis]
     evidence: list[Evidence]
     verdict: reasoning.Verdict
@@ -55,11 +63,15 @@ def investigate(
         return {"retrieved": retrieve(state["observations"].symptoms().keys())}
 
     def generate_hypotheses(state: State) -> State:
-        return {
-            "proposals": provider.generate_hypotheses(
-                state["observations"], state["retrieved"], state["finding"]
+        given = state["observations"], state["retrieved"], state["finding"]
+        try:
+            return {"proposals": provider.generate_hypotheses(*given), "is_fallback": False}
+        except ProviderFailedError as error:
+            logger.warning(
+                "fell back to the rules", extra={"provider": provider.name, "reason": str(error)}
             )
-        }
+            rules = DemoInvestigationProvider()
+            return {"proposals": rules.generate_hypotheses(*given), "is_fallback": True}
 
     def verify_evidence(state: State) -> State:
         hypotheses = reasoning.verify(state["observations"], state["proposals"])
@@ -128,7 +140,7 @@ def _diagnosis(state: State, provider: InvestigationProvider) -> Diagnosis:
         abstained=abstained,
         abstain_reason=verdict.abstain_reason,
         provider=provider.name,
-        is_fallback=False,
+        is_fallback=state["is_fallback"],
         agent_version=provider.agent_version,
     )
 

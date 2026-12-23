@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     ai_provider: Literal["demo", "gemini", "groq"] = "demo"
     gemini_api_key: str | None = Field(default=None, repr=False)
     groq_api_key: str | None = Field(default=None, repr=False)
+    # Empty: a small model of the chosen provider that has a free tier.
+    ai_model: str | None = None
     ai_daily_cap: int = 20
 
     # Limits used from later phases on.
@@ -42,6 +44,15 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def ai_api_key(self) -> str | None:
+        return {"gemini": self.gemini_api_key, "groq": self.groq_api_key}.get(self.ai_provider)
+
+    @property
+    def active_ai_provider(self) -> Literal["demo", "gemini", "groq"]:
+        """The chosen provider, or "demo" as long as its key is missing."""
+        return self.ai_provider if self.ai_api_key else "demo"
 
     @property
     def migration_database_url(self) -> str | None:

@@ -46,6 +46,7 @@ def start_simulation(
         )
         if body.scenario
         else None,
+        mystery=body.mystery,
     )
     return _run_response(row)
 

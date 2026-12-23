@@ -13,7 +13,13 @@ from app.services.investigation.reasoning import (
 from app.services.runbooks.catalogue import Runbook
 
 
+class ProviderFailedError(Exception):
+    """The provider has no answer; the rules have to do."""
+
+
 class InvestigationProvider(Protocol):
+    """May raise `ProviderFailedError`."""
+
     name: str
     agent_version: str
 

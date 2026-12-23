@@ -66,7 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "version": APP_VERSION,
             "environment": settings.app_env,
             "database_configured": settings.database_url is not None,
-            "ai_provider": settings.ai_provider,
+            "ai_provider": settings.active_ai_provider,
         },
     )
     return app

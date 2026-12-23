@@ -4,7 +4,7 @@ import logging
 import time
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -23,7 +23,10 @@ def investigate(
     provider: InvestigationProvider,
     abstain_threshold: float,
 ) -> Investigation:
-    """Investigate once per agent version and provider; asking again returns the same result."""
+    """Investigate once per agent version and provider; asking again returns the same result.
+
+    Only a fallback is tried again: next time the AI may answer.
+    """
     is_showcase = _require_incident(session, incident_id)
     stored = select(Investigation).where(
         Investigation.incident_id == incident_id,
@@ -31,7 +34,7 @@ def investigate(
         Investigation.provider == provider.name,
     )
     existing = session.scalar(stored)
-    if existing is not None:
+    if existing is not None and not existing.is_fallback:
         return existing
     if is_showcase:
         raise AppError(
@@ -44,6 +47,12 @@ def investigate(
     started = time.perf_counter()
     state = run_workflow(lambda: context.load(session, incident_id), provider, abstain_threshold)
     diagnosis = state["diagnosis"]
+    values = {
+        "is_fallback": diagnosis.is_fallback,
+        "diagnosis": diagnosis.model_dump(mode="json"),
+        "confidence": diagnosis.confidence,
+        "abstained": diagnosis.abstained,
+    }
     try:
         session.execute(
             insert(Investigation)
@@ -51,13 +60,14 @@ def investigate(
                 incident_id=incident_id,
                 agent_version=diagnosis.agent_version,
                 provider=diagnosis.provider,
-                is_fallback=diagnosis.is_fallback,
-                diagnosis=diagnosis.model_dump(mode="json"),
-                confidence=diagnosis.confidence,
-                abstained=diagnosis.abstained,
+                **values,
             )
-            # Somebody else asked at the same moment and was faster.
-            .on_conflict_do_nothing()
+            # Keeps the answer of somebody who asked at the same moment and was faster.
+            .on_conflict_do_update(
+                index_elements=["incident_id", "agent_version", "provider"],
+                set_={**values, "created_at": func.now()},
+                where=Investigation.is_fallback,
+            )
         )
         session.commit()
     except IntegrityError as error:
@@ -69,11 +79,12 @@ def investigate(
         extra={
             "incident_id": str(incident_id),
             "provider": provider.name,
+            "is_fallback": diagnosis.is_fallback,
             "abstained": diagnosis.abstained,
             "duration_ms": round((time.perf_counter() - started) * 1000, 1),
         },
     )
-    return session.scalars(stored).one()
+    return session.scalars(stored.execution_options(populate_existing=True)).one()
 
 
 def get_latest(session: Session, incident_id: uuid.UUID) -> Investigation:

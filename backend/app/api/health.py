@@ -40,7 +40,7 @@ def health(settings: Annotated[Settings, Depends(get_settings)]) -> HealthRespon
         version=APP_VERSION,
         environment=settings.app_env,
         demo_mode=settings.demo_mode,
-        ai_provider=settings.ai_provider,
+        ai_provider=settings.active_ai_provider,
     )
 
 

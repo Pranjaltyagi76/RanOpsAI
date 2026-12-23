@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.enums import ComponentType, FaultSeverity, JobStatus
 from app.core.seeds import VISITOR_SEEDS
@@ -23,7 +23,9 @@ class ScenarioInjectionRequest(BaseModel):
 
     id: str = Field(description="Scenario id from `GET /scenarios`.")
     target_component_id: uuid.UUID
-    severity: FaultSeverity = FaultSeverity.MEDIUM
+    severity: FaultSeverity | None = Field(
+        default=None, description="Omitted: medium, or the only one the scenario has."
+    )
     duration_points: int = Field(
         default=DEFAULT_FAULT_POINTS, ge=MIN_FAULT_POINTS, le=MAX_FAULT_POINTS
     )
@@ -32,7 +34,9 @@ class ScenarioInjectionRequest(BaseModel):
 class SimulationCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    topology_id: uuid.UUID
+    topology_id: uuid.UUID | None = Field(
+        default=None, description="May be omitted for a mystery only."
+    )
     points: int = Field(
         default=DEFAULT_POINTS,
         ge=MIN_POINTS,
@@ -47,6 +51,17 @@ class SimulationCreateRequest(BaseModel):
     scenario: ScenarioInjectionRequest | None = Field(
         default=None, description="Omitted: normal operation."
     )
+    mystery: bool = Field(
+        default=False, description="The server picks scenario, target, severity, and seed."
+    )
+
+    @model_validator(mode="after")
+    def _is_unambiguous(self) -> "SimulationCreateRequest":
+        if self.mystery and (self.scenario or self.seed is not None):
+            raise ValueError("a mystery picks its scenario and seed itself")
+        if self.topology_id is None and not self.mystery:
+            raise ValueError("topology_id is required")
+        return self
 
 
 class RunStatusResponse(BaseModel):

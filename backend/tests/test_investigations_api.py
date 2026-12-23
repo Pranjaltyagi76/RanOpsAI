@@ -91,7 +91,11 @@ def test_errors(db_client: TestClient, db: Session, incident: dict) -> None:
         404,
         "incident_not_found",
     )
-    assert _investigate(db_client, incident["id"], provider="llm").status_code == 422
+    assert code(_investigate(db_client, incident["id"], provider="llm")) == (
+        409,
+        "ai_not_configured",
+    )
+    assert _investigate(db_client, incident["id"], provider="magic").status_code == 422
     assert _investigate(db_client, incident["id"], hint="the backhaul").status_code == 422
 
     run = SimulationRun.id == uuid.UUID(incident["run_id"])

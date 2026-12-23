@@ -2,9 +2,11 @@
 
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from app.api.deps import AppSettings, DbSession
+from app.core.errors import AppError
+from app.core.rate_limit import AI_LIMIT, enforce_limit
 from app.models.public import Investigation, Runbook
 from app.schemas.investigation import (
     InvestigateRequest,
@@ -12,8 +14,11 @@ from app.schemas.investigation import (
     RunbookListResponse,
     RunbookResponse,
 )
-from app.services.investigation import service
-from app.services.investigation.providers import DemoInvestigationProvider
+from app.services.investigation import llm, quota, service
+from app.services.investigation.providers import (
+    DemoInvestigationProvider,
+    InvestigationProvider,
+)
 from app.services.runbooks import service as runbooks
 
 router = APIRouter(tags=["investigations"])
@@ -21,13 +26,28 @@ router = APIRouter(tags=["investigations"])
 
 @router.post("/incidents/{incident_id}/investigate", response_model=InvestigationResponse)
 def investigate(
-    incident_id: uuid.UUID, body: InvestigateRequest, session: DbSession, settings: AppSettings
+    request: Request,
+    incident_id: uuid.UUID,
+    body: InvestigateRequest,
+    session: DbSession,
+    settings: AppSettings,
 ) -> InvestigationResponse:
-    """Runs at once: rules over stored data take well under a second."""
-    return _response(
-        service.investigate(
-            session, incident_id, DemoInvestigationProvider(), settings.abstain_threshold
+    """Runs at once: the rules take well under a second, an AI up to half a minute."""
+    provider: InvestigationProvider = DemoInvestigationProvider()
+    if body.provider == "llm":
+        name = settings.active_ai_provider
+        if name == "demo":
+            raise AppError(
+                "No AI is set up on this server. The rules work without one.",
+                code="ai_not_configured",
+                status_code=409,
+            )
+        enforce_limit(request, AI_LIMIT, "ai")
+        provider = llm.from_settings(
+            settings, lambda: quota.reserve(session, name, settings.ai_daily_cap)
         )
+    return _response(
+        service.investigate(session, incident_id, provider, settings.abstain_threshold)
     )
 
 

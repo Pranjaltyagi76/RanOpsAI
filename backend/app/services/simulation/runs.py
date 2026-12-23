@@ -19,11 +19,11 @@ from app.models.public import SimulationRun, Topology
 from app.services.evaluation import writer
 from app.services.faults.injector import FaultConfig, inject
 from app.services.faults.scenarios import SCENARIOS_BY_ID
-from app.services.faults.templates import TEMPLATES
 from app.services.jobs.runner import JobRunner
 from app.services.simulation import telemetry
 from app.services.simulation.generator import SimComponent, SimTopology, generate_normal
 from app.services.topology import service as topology_service
+from app.services.topology.blueprints import DEMO_MEDIUM
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,8 @@ MIN_POINTS = WARMUP_POINTS + DEFAULT_FAULT_POINTS
 NORMAL_RUN_LABEL = "Normal operation"
 # The same for every scenario, the no-fault control included: labels are public.
 SCENARIO_RUN_LABEL = "Scenario run"
+MYSTERY_RUN_LABEL = "Mystery incident"
+MYSTERY_FAULT_POINTS = (30, 60, 90, 120)
 
 RunRow = tuple[SimulationRun, Topology]
 
@@ -48,7 +50,7 @@ class ScenarioRequest:
 
     scenario_id: str
     target_component_id: uuid.UUID
-    severity: FaultSeverity
+    severity: FaultSeverity | None  # None: medium, if the scenario has it
     duration_points: int
 
 
@@ -57,21 +59,30 @@ def start_run(
     jobs: JobRunner,
     settings: Settings,
     *,
-    topology_id: uuid.UUID,
+    topology_id: uuid.UUID | None,
     points: int,
     seed: int | None,
     scenario: ScenarioRequest | None = None,
+    mystery: bool = False,
 ) -> RunRow:
+    """Only a mystery may leave the topology open."""
     if points > settings.max_run_points:
         raise AppError(
             f"A run can have at most {settings.max_run_points} points.",
             code="run_too_long",
             status_code=422,
         )
-    topology = session.get(Topology, topology_id)
+    topology = (
+        session.get(Topology, topology_id)
+        if topology_id
+        else session.scalar(select(Topology).where(Topology.key == DEMO_MEDIUM.key))
+    )
     if topology is None:
         raise NotFoundError("Topology not found.", code="topology_not_found")
-    fault = _fault_config(session, topology, points, scenario) if scenario else None
+    if mystery:
+        fault = _mystery(session, topology, points)
+    else:
+        fault = _fault_config(session, topology, points, scenario) if scenario else None
 
     delete_expired_runs(session)
     visitor_runs = session.scalar(
@@ -88,7 +99,8 @@ def start_run(
 
     run = SimulationRun(
         topology_id=topology.id,
-        label=SCENARIO_RUN_LABEL if fault else NORMAL_RUN_LABEL,
+        label=MYSTERY_RUN_LABEL if mystery else SCENARIO_RUN_LABEL if fault else NORMAL_RUN_LABEL,
+        is_mystery=mystery,
         random_seed=seed if seed is not None else _random_seed(),
         simulator_version=SIM_VERSION,
         run_parameters={"points": points, "interval_seconds": INTERVAL_SECONDS},
@@ -107,12 +119,6 @@ def _fault_config(
     scenario = SCENARIOS_BY_ID.get(request.scenario_id)
     if scenario is None:
         raise NotFoundError("Scenario not found.", code="scenario_not_found")
-    if scenario.id not in TEMPLATES:
-        raise AppError(
-            f"{scenario.name} cannot be simulated yet.",
-            code="scenario_not_available",
-            status_code=422,
-        )
     components = topology_service.get_topology(session, topology.id).components
     target = components.get(request.target_component_id)
     if target is None:
@@ -131,7 +137,36 @@ def _fault_config(
             code="fault_window_too_long",
             status_code=422,
         )
-    return FaultConfig(scenario.id, target.component_key, request.severity, WARMUP_POINTS, end)
+    options = scenario.severity_options
+    default = FaultSeverity.MEDIUM if FaultSeverity.MEDIUM in options else options[0]
+    severity = request.severity or default
+    if severity not in options:
+        raise AppError(
+            f"{scenario.name} only comes in: {', '.join(options)}.",
+            code="severity_not_available",
+            status_code=422,
+        )
+    return FaultConfig(scenario.id, target.component_key, severity, WARMUP_POINTS, end)
+
+
+def _mystery(session: Session, topology: Topology, points: int) -> FaultConfig:
+    """Any scenario, the harmless one included.
+
+    Not derived from the run seed: that is public, so anybody could work out the answer.
+    """
+    components = topology_service.get_topology(session, topology.id).components.values()
+    scenario = secrets.choice(list(SCENARIOS_BY_ID.values()))
+    targets = [
+        c.component_key for c in components if scenario.accepts(c.component_type, c.link_type)
+    ]
+    durations = [d for d in MYSTERY_FAULT_POINTS if WARMUP_POINTS + d <= points]
+    return FaultConfig(
+        scenario.id,
+        secrets.choice(targets),
+        secrets.choice(scenario.severity_options),
+        WARMUP_POINTS,
+        WARMUP_POINTS + secrets.choice(durations),
+    )
 
 
 def _random_seed() -> int:

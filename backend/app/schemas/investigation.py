@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.investigation.diagnosis import Diagnosis
 
@@ -12,7 +12,9 @@ from app.services.investigation.diagnosis import Diagnosis
 class InvestigateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["demo"] = "demo"
+    provider: Literal["demo", "llm"] = Field(
+        default="demo", description="demo: fixed rules. llm: the AI set up on this server."
+    )
 
 
 class InvestigationResponse(BaseModel):
