@@ -24,6 +24,13 @@ from tests.test_simulations_api import URL, _component_id, _start
 TARGETS = {
     "backhaul_degradation": "LINK-MH-02",
     "cell_congestion": "CELL-03",
+    "ru_failure": "RU-01",
+    "handover_failure_spike": "CELL-02",
+    "radio_interference": "CELL-04",
+    "traffic_surge": "UEG-03",
+    "du_saturation": "DU-01",
+    "cell_outage": "CELL-01",
+    "kpi_drift": "CORE-01",
     "normal_variation": "RU-02",
 }
 HIDDEN_FIELDS = {
@@ -132,7 +139,8 @@ def test_investigations_never_see_what_was_injected(
         for incident_id in incidents:
             before = context.load(db, incident_id).model_dump_json()
             truth = TEMPLATES[scenario_id]
-            assert truth.root_cause not in before and scenario_id not in before
+            # Quoted: `handover_failure` is also the beginning of a metric name.
+            assert f'"{truth.root_cause}"' not in before and scenario_id not in before
             assert not any(f'"{field}"' in before for field in HIDDEN_FIELDS)
             assert "Scenario run" not in before
 

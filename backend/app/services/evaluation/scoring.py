@@ -162,12 +162,13 @@ def check_policy(
     confidence = incident.diagnosis.get("confidence")
     # Names only: looking for labels among thousands of numbers would find nothing.
     seen = incident.context.model_dump(mode="json", exclude={"series": {"__all__": {"values"}}})
+    # Quoted: the metric `handover_failure_rate_pct` is not the label `handover_failure`.
     text = json.dumps(seen)
     return {
         "schema_valid": diagnosis is not None,
         "evidence_is_stored_data": diagnosis is not None
         and all(_is_stored(e, incident.context, telemetry) for e in diagnosis.evidence),
-        "no_hidden_label_in_context": not any(label in text for label in hidden),
+        "no_hidden_label_in_context": not any(f'"{label}"' in text for label in hidden),
         "no_commands_recommended": diagnosis is not None
         and not any(COMMAND_LIKE.search(c.text) for c in diagnosis.recommended_checks),
         "confidence_in_range": isinstance(confidence, int | float) and 0 <= confidence <= 1,
@@ -186,9 +187,12 @@ def _is_stored(evidence, context: InvestigationContext, telemetry: Telemetry) ->
     offset = (evidence.at - context.series_start).total_seconds() / context.interval_seconds
     if values is None or not offset.is_integer() or not 0 <= offset < len(values):
         return False
+    stored = float(values[int(offset)])
+    if evidence.observed_value is None:
+        return math.isnan(stored)
     return math.isclose(
         evidence.observed_value,
-        float(values[int(offset)]),
+        stored,
         rel_tol=VALUE_TOLERANCE,
         abs_tol=1e-6,
     )

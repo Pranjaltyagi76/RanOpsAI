@@ -12,14 +12,24 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.core.enums import ComponentType
-from app.core.metrics import METRICS_BY_COMPONENT_TYPE
+from app.core.metrics import METRICS, METRICS_BY_COMPONENT_TYPE, BadDirection
 
 CATALOG = Path(__file__).parent / "catalog"
 NO_FAULT = "no_fault"
 
-Change = Literal["up", "down"]
+# The only symptom tag of a runbook that fits a change of any single metric.
+ANY = "any"
+
+Change = Literal["up", "down", "missing"]
 Symptom = tuple[ComponentType, str, Change]
 CheckId = Annotated[str, StringConstraints(pattern=r"^[a-z]+\.[a-z_]+$")]
+
+
+_PLACES = {
+    "users": ComponentType.UE_GROUP,
+    "cells": ComponentType.CELL,
+    "units": ComponentType.RU,
+}
 
 
 class _Strict(BaseModel):
@@ -27,18 +37,26 @@ class _Strict(BaseModel):
 
 
 class MetricRule(_Strict):
-    """Met when a metric changed on the suspected component, or for most user groups below it."""
+    """Met when a metric changed like this at the suspected component, or for most around it."""
 
-    at: Literal["root", "users"]
+    # root: the suspected component. users: the user groups below it. cells and units: the cells
+    # and Radio Units on a path through it.
+    at: Literal["root", "users", "cells", "units"]
     metric: str
-    change: Change
-    at_least: float | None = None  # and its typical value reached this level
+    change: Literal["up", "down", "steady"]
+    # And its typical value reached this level.
+    at_least: float | None = None
+    at_most: float | None = None
+    # Also met when the component stopped reporting.
+    or_silent: bool = False
 
 
 class IncidentRule(_Strict):
     """Met when the incident as a whole has this property."""
 
-    incident: Literal["short_lived", "no_lasting_change", "users_unaffected"]
+    incident: Literal[
+        "short_lived", "no_lasting_change", "users_unaffected", "single_metric", "gradual"
+    ]
 
 
 class ConfirmationCheck(_Strict):
@@ -58,9 +76,11 @@ class Runbook(_Strict):
     fault_type: str
     version: int
     title: str
-    # Where the cause would be; None if nothing is broken.
+    # Where the cause would be; None if it can be anywhere, or if nothing is broken.
     component_type: ComponentType | None = None
     symptom_tags: tuple[str, ...] = ()
+    # Where symptoms show besides the cause and everything below it.
+    reaches: tuple[Literal["upstream", "neighbour_cells"], ...] = ()
     confirmation_checks: tuple[ConfirmationCheck, ...] = Field(min_length=1)
     # Other explanations worth ruling out, whether or not they have a runbook yet.
     alternatives: tuple[str, ...] = ()
@@ -69,8 +89,14 @@ class Runbook(_Strict):
 
     @property
     def symptoms(self) -> tuple[Symptom, ...]:
+        if self.fits_any_metric:
+            return _all_symptoms()
         parts = (tag.split(":") for tag in self.symptom_tags)
         return tuple((ComponentType(type_), metric, change) for type_, metric, change in parts)
+
+    @property
+    def fits_any_metric(self) -> bool:
+        return self.symptom_tags == (ANY,)
 
     @model_validator(mode="after")
     def _is_consistent(self) -> "Runbook":
@@ -78,15 +104,26 @@ class Runbook(_Strict):
             if metric not in METRICS_BY_COMPONENT_TYPE[component_type] or change not in (
                 "up",
                 "down",
+                "missing",
             ):
                 raise ValueError(f"unknown symptom {component_type}:{metric}:{change}")
         for check in self.confirmation_checks:
-            if isinstance(check.rule, MetricRule):
-                at = self.component_type if check.rule.at == "root" else ComponentType.UE_GROUP
+            if isinstance(check.rule, MetricRule) and check.rule.change != "steady":
+                at = _PLACES.get(check.rule.at, self.component_type)
                 # A confirmed check must also show up as evidence, which is picked by symptom.
                 if (at, check.rule.metric, check.rule.change) not in self.symptoms:
                     raise ValueError(f"{check.id} is not among the symptoms")
         return self
+
+
+def _all_symptoms() -> tuple[Symptom, ...]:
+    return tuple(
+        (component_type, metric, change)
+        for component_type, metrics in METRICS_BY_COMPONENT_TYPE.items()
+        for metric in metrics
+        for change in ("up", "down")
+        if METRICS[metric].bad_direction in (change, BadDirection.BOTH)
+    )
 
 
 def parse(content: str) -> Runbook:

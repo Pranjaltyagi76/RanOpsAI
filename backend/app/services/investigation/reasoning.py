@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from app.core.enums import ComponentType
 from app.core.metrics import METRICS
 from app.services.detection.types import format_value
-from app.services.investigation.context import InvestigationContext
+from app.services.investigation.context import InvestigationContext, neighbour_cells
 from app.services.investigation.diagnosis import (
     CheckResult,
     Confidence,
@@ -29,6 +29,13 @@ USER_HARM = {("latency_ms", "up"), ("packet_loss_pct", "up"), ("throughput_mbps"
 MIN_LEAD = 0.1  # abstain when the runner-up is closer than this
 FULL_LEAD = 0.5
 HALF_CONFIRMED = 0.5
+GRADUAL = 0.75  # at most this share of a slow change is there when the incident begins
+
+_PLACES = {
+    "users": ComponentType.UE_GROUP,
+    "cells": ComponentType.CELL,
+    "units": ComponentType.RU,
+}
 
 Summaries = Mapping[SeriesKey, SeriesSummary]
 
@@ -69,14 +76,27 @@ class Observations:
     def symptoms(self) -> dict[Symptom, list[SeriesSummary]]:
         """Lasting changes by what changed."""
         found: dict[Symptom, list[SeriesSummary]] = {}
-        for (key, metric), summary in self.summaries.items():
-            if summary.change is not None:
-                found.setdefault((self.types[key], metric, summary.change), []).append(summary)
+        for summary in self.lasting_changes():
+            symptom = (self.types[summary.component_key], summary.metric, summary.change)
+            found.setdefault(symptom, []).append(summary)
         return found
 
-    def users_below(self, key: str) -> list[str]:
-        below = self.graph.downstream(key)
-        return sorted(k for k in below if self.types[k] == ComponentType.UE_GROUP)
+    def on_path(self, key: str, component_type: ComponentType) -> list[str]:
+        """Components of one type that depend on this one, or that it depends on."""
+        path = {*self.graph.upstream(key), *self.graph.downstream(key)}
+        return sorted(k for k in path if self.types[k] == component_type)
+
+    def lasting_changes(self) -> list[SeriesSummary]:
+        return [s for s in self.summaries.values() if s.change is not None]
+
+    def area(self, runbook: Runbook, root: str) -> set[str]:
+        """Where symptoms of this fault can show if `root` is its cause."""
+        area = self.graph.impact_set(root)
+        if "upstream" in runbook.reaches:
+            area |= self.graph.upstream(root).keys()
+        if "neighbour_cells" in runbook.reaches:
+            area |= neighbour_cells(root, self.types, self.graph)
+        return area
 
 
 def inspect_topology(seen: Observations) -> TopologyFinding:
@@ -108,7 +128,7 @@ def propose(
         candidates = {
             summary.component_key
             for symptom in runbook.symptoms
-            if symptom[0] == runbook.component_type
+            if runbook.component_type in (None, symptom[0])
             for summary in symptoms.get(symptom, ())
         }
         ordered = sorted(candidates, key=lambda k: (k != finding.component_key, seen.depth(k), k))
@@ -144,10 +164,8 @@ def _test(seen: Observations, runbook: Runbook, root: str | None) -> Hypothesis:
             satisfied, detail = _check_incident(seen, check.rule)
         elif root is None:
             satisfied, detail = False, "No component of this kind changed."
-        elif check.rule.at == "root":
-            satisfied, detail = _check_root(seen, check.rule, root)
         else:
-            satisfied, detail = _check_users(seen, check.rule, root)
+            satisfied, detail = _check_metric(seen, check.rule, root)
         checks.append(
             CheckResult(
                 check_id=check.id, expects=check.expects, satisfied=satisfied, detail=detail
@@ -165,30 +183,36 @@ def _test(seen: Observations, runbook: Runbook, root: str | None) -> Hypothesis:
 
 
 def _holds(rule: MetricRule, summary: SeriesSummary) -> bool:
-    return summary.change == rule.change and (
-        rule.at_least is None or summary.typical >= rule.at_least
+    if summary.change == "missing":
+        return rule.or_silent
+    return (
+        summary.change == (None if rule.change == "steady" else rule.change)
+        and (rule.at_least is None or summary.typical >= rule.at_least)
+        and (rule.at_most is None or summary.typical <= rule.at_most)
     )
 
 
-def _check_root(seen: Observations, rule: MetricRule, root: str) -> tuple[bool, str]:
-    summary = seen.summaries.get((root, rule.metric))
-    if summary is None or summary.typical is None:
-        return False, f"{root} reported no data."
-    unit = METRICS[rule.metric].unit
-    return _holds(rule, summary), (
-        f"{root}: typically {format_value(summary.typical, unit)} during the incident, "
-        f"{format_value(summary.baseline, unit)} before."
-    )
-
-
-def _check_users(seen: Observations, rule: MetricRule, root: str) -> tuple[bool, str]:
-    summaries = [seen.summaries.get((key, rule.metric)) for key in seen.users_below(root)]
-    known = [s for s in summaries if s is not None and s.typical is not None]
+def _check_metric(seen: Observations, rule: MetricRule, root: str) -> tuple[bool, str]:
+    keys = [root] if rule.at == "root" else seen.on_path(root, _PLACES[rule.at])
+    known = [
+        summary
+        for key in keys
+        if (summary := seen.summaries.get((key, rule.metric))) and summary.baseline is not None
+    ]
     if not known:
-        return False, "The user groups reported no data."
+        return False, f"{' and '.join(keys) or 'Nothing there'} reported no data."
     hit = sum(_holds(rule, summary) for summary in known)
-    groups = "user group" if len(known) == 1 else "user groups"
-    return hit * 2 > len(known), f"Seen in {hit} of {len(known)} {groups} behind {root}."
+    if len(known) > 1:
+        return hit * 2 > len(known), f"Seen in {hit} of {len(known)}: {', '.join(keys)}."
+    (summary,) = known
+    unit = METRICS[rule.metric].unit
+    before = format_value(summary.baseline, unit)
+    if summary.change == "missing":
+        return hit == 1, f"{summary.component_key} stopped reporting; it was {before} before."
+    return hit == 1, (
+        f"{summary.component_key}: typically {format_value(summary.typical, unit)} during the "
+        f"incident, {before} before."
+    )
 
 
 def _check_incident(seen: Observations, rule: IncidentRule) -> tuple[bool, str]:
@@ -199,7 +223,7 @@ def _check_incident(seen: Observations, rule: IncidentRule) -> tuple[bool, str]:
             minutes = points * seen.context.interval_seconds / 60
             return points < SHORT_INCIDENT_POINTS, f"It lasted {minutes:g} minutes."
         case "no_lasting_change":
-            changed = [s for s in seen.summaries.values() if s.change is not None]
+            changed = seen.lasting_changes()
             what = "lasting change was" if len(changed) == 1 else "lasting changes were"
             return not changed, f"{len(changed) or 'No'} {what} found."
         case "users_unaffected":
@@ -211,6 +235,18 @@ def _check_incident(seen: Observations, rule: IncidentRule) -> tuple[bool, str]:
             }
             groups = "user group" if len(harmed) == 1 else "user groups"
             return not harmed, f"{len(harmed) or 'No'} {groups} had worse service."
+        case "single_metric":
+            changed = seen.lasting_changes()
+            metrics = "metric" if len(changed) == 1 else "metrics"
+            return len(changed) == 1, f"{len(changed) or 'No'} {metrics} changed lastingly."
+        case "gradual":
+            shares = [s.onset_share for s in seen.lasting_changes() if s.onset_share is not None]
+            if not shares:
+                return False, "Nothing changed lastingly."
+            share = max(shares)
+            return share < GRADUAL, (
+                f"{share:.0%} of the change was already there when the incident began."
+            )
 
 
 def collect_evidence(seen: Observations, primary: Hypothesis) -> list[Evidence]:
@@ -221,11 +257,12 @@ def collect_evidence(seen: Observations, primary: Hypothesis) -> list[Evidence]:
         chosen = [seen.summaries[key] for key in keys]
     else:
         root = primary.root_component
-        area = seen.graph.impact_set(root) if root else set()
+        runbook = runbooks()[primary.hypothesis]
+        area = seen.area(runbook, root) if root else set()
         chosen = [
             summary
             for symptom, summaries in seen.symptoms().items()
-            if symptom in runbooks()[primary.hypothesis].symptoms
+            if symptom in runbook.symptoms
             for summary in summaries
             if summary.component_key in area
         ]
@@ -242,7 +279,7 @@ def collect_evidence(seen: Observations, primary: Hypothesis) -> list[Evidence]:
             observation=s.observation,
         )
         for s in chosen
-        if s.peak is not None
+        if s.peak_point is not None
     ]
 
 
@@ -256,7 +293,12 @@ def judge(
     primary = hypotheses[0]
     runner_up = hypotheses[1] if len(hypotheses) > 1 else None
     lead = primary.score - (runner_up.score if runner_up else 0)
-    used = [seen.summaries[e.component_key, e.metric].missing_ratio for e in evidence]
+    # Where silence is the evidence, nothing is missing from it.
+    used = [
+        0 if summary.change == "missing" else summary.missing_ratio
+        for e in evidence
+        if (summary := seen.summaries[e.component_key, e.metric])
+    ]
     parts = Confidence(
         coverage=primary.score,
         margin=min(1, lead / FULL_LEAD),

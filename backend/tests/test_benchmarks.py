@@ -74,7 +74,10 @@ def test_regression_corner_cases() -> None:
 def test_suites_are_small_enough_for_the_server(client: TestClient) -> None:
     items = client.get(f"{URL}/suites").json()["items"]
 
-    assert [(item["name"], item["cases"]) for item in items] == [(SUITE, 30)]
+    assert [(item["name"], item["cases"]) for item in items] == [
+        ("full-v1", 30),
+        (SUITE, 30),
+    ]
     for suite in suites.SUITES.values():
         assert suite.size == len(list(suites.cases(suite))) <= 30
 

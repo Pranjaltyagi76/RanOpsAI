@@ -104,8 +104,8 @@ def test_a_transport_fault_is_traced_to_the_link() -> None:
         "transport.packet_loss",
         "transport.adjacent_latency",
     ]
-    # No runbook tests these yet, so they stay open as explanations.
-    assert result.alternative_hypotheses == ["upstream_congestion", "du_saturation"]
+    # It lies outside the simulated network, so no runbook can test it.
+    assert result.alternative_hypotheses == ["upstream_congestion"]
     assert _diagnose(context) == result
 
 
@@ -194,7 +194,7 @@ def test_confidence_formula() -> None:
     result = _diagnose(_context(changes, gap=(CELL, "traffic_load_mbps")))
 
     parts = result.confidence_parts
-    assert [h.score for h in result.hypotheses][:2] == [0.75, 0]
+    assert [h.score for h in result.hypotheses][:2] == [0.75, 0.25]
     assert parts.coverage == 0.75
     assert parts.margin == 1
     assert parts.completeness == pytest.approx(1 - 0.5 / 3)
@@ -226,7 +226,112 @@ def test_a_silent_component_is_not_mistaken_for_a_healthy_or_faulty_one() -> Non
     summary = summarize(silent)[USERS, "latency_ms"]
     assert (summary.change, summary.typical, summary.missing_ratio) == (None, None, 1)
     congestion = next(h for h in _diagnose(silent).hypotheses if h.hypothesis == "cell_congestion")
-    assert congestion.checks[-1].detail == "The user groups reported no data."
+    assert congestion.checks[-1].detail == "UEG-01 reported no data."
+
+
+def test_a_component_that_stops_reporting_is_a_symptom_with_evidence() -> None:
+    changes = {
+        ("CELL-01", "availability"): 1,
+        ("CELL-01", "throughput_mbps"): 1,
+        (USERS, "throughput_mbps"): 1,
+    }
+    context = _context(changes)
+    dead = context.model_copy(
+        update={
+            "series": tuple(
+                s.model_copy(update={"values": (*s.values[:START], *(None,) * (360 - START))})
+                if s.component_key == "RU-01"
+                else s
+                for s in context.series
+            )
+        }
+    )
+
+    result = _diagnose(dead)
+
+    assert (result.primary_hypothesis, result.root_component) == ("radio_unit_failure", "RU-01")
+    assert result.confidence_parts.completeness == 1
+    silent = next(e for e in result.evidence if e.component_key == "RU-01")
+    assert (silent.observed_value, silent.baseline_value) == (None, 50)
+    assert silent.observation.endswith("stopped reporting, usually 50 %")
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected", "root"),
+    [
+        (
+            {
+                (CELL, "traffic_load_mbps"): 80,
+                (CELL, "prb_utilization_pct"): 90,
+                (USERS, "active_ues"): 90,
+            },
+            "traffic_surge",
+            USERS,
+        ),
+        (
+            {
+                (CELL, "availability"): 0,
+                (CELL, "traffic_load_mbps"): 0,
+                (USERS, "active_ues"): 0,
+                ("CELL-02", "traffic_load_mbps"): 60,
+            },
+            "cell_outage",
+            CELL,
+        ),
+        (
+            {
+                (CELL, "sinr_db"): 20,
+                (CELL, "throughput_mbps"): 30,
+                (USERS, "throughput_mbps"): 30,
+            },
+            "radio_interference",
+            CELL,
+        ),
+        (
+            {(CELL, "handover_failure_rate_pct"): 80, (USERS, "packet_loss_pct"): 60},
+            "handover_failure",
+            CELL,
+        ),
+        (
+            {
+                ("DU-01", "cpu_utilization"): 95,
+                ("DU-01", "processing_delay_ms"): 90,
+                ("UEG-01", "latency_ms"): 70,
+                ("UEG-02", "latency_ms"): 70,
+            },
+            "du_saturation",
+            "DU-01",
+        ),
+    ],
+)
+def test_similar_faults_are_told_apart(changes: Changes, expected: str, root: str) -> None:
+    result = _diagnose(_context(changes))
+
+    assert (result.primary_hypothesis, result.root_component) == (expected, root)
+    assert not result.abstained
+    assert {(e.component_key, e.metric) for e in result.evidence} == set(changes)
+
+
+def test_a_drift_is_one_metric_that_changes_slowly() -> None:
+    key = ("RU-01", "temperature_c")
+    context = _context({key: 50}, [key])
+    slow = np.linspace(0, 30, END + 1 - START)
+
+    def with_change(change: np.ndarray) -> InvestigationContext:
+        series = []
+        for s in context.series:
+            if (s.component_key, s.metric) == key:
+                values = np.array(s.values, dtype=float)
+                values[START : END + 1] += change
+                s = s.model_copy(update={"values": tuple(values.tolist())})
+            series.append(s)
+        return context.model_copy(update={"series": tuple(series)})
+
+    drifting = _diagnose(with_change(slow))
+    assert (drifting.primary_hypothesis, drifting.root_component) == ("kpi_drift", "RU-01")
+    assert not drifting.abstained
+    sudden = _diagnose(with_change(np.full(len(slow), 30.0)))
+    assert next(h for h in sudden.hypotheses if h.hypothesis == "kpi_drift").score == 0.5
 
 
 def test_an_inconsistent_diagnosis_is_rejected() -> None:

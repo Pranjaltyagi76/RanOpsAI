@@ -82,13 +82,32 @@ class InvestigationContext(_Frozen):
 def relevant_components(
     affected: set[str], components: Mapping[str, ComponentType], graph: TopologyGraph[str]
 ) -> set[str]:
-    """Affected components, their direct neighbours, and every user group behind them."""
+    """Affected components, what surrounds them, and what else shows where the cause is.
+
+    That is the way up to the core, every user group behind them, and the other cells of the same
+    DU, which take over the users of a failed cell.
+    """
+    wanted: set[str] = set()
+    for start in affected:
+        upstream, downstream = graph.upstream(start), graph.downstream(start)
+        wanted |= {key for key in components if graph.hop_distance(start, key) in (0, 1)}
+        wanted |= upstream.keys()
+        wanted |= {key for key in downstream if components[key] == ComponentType.UE_GROUP}
+        if components[start] == ComponentType.CELL:
+            wanted |= neighbour_cells(start, components, graph)
+    return wanted
+
+
+def neighbour_cells(
+    cell: str, components: Mapping[str, ComponentType], graph: TopologyGraph[str]
+) -> set[str]:
+    """The other cells of the same DU."""
     return {
         key
-        for key, component_type in components.items()
-        for start in affected
-        if graph.hop_distance(start, key) in (0, 1)
-        or (component_type == ComponentType.UE_GROUP and key in graph.downstream(start))
+        for du in graph.upstream(cell)
+        if components[du] == ComponentType.DU
+        for key in graph.downstream(du)
+        if components[key] == ComponentType.CELL and key != cell
     }
 
 

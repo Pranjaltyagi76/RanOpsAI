@@ -3,7 +3,7 @@ import dataclasses
 import pytest
 
 from app.core.enums import IncidentSeverity
-from app.services.benchmarks.suites import SLICE_V1, cases
+from app.services.benchmarks.suites import FULL_V1, SLICE_V1, cases
 from app.services.detection.engine import detect
 from app.services.detection.types import MULTIVARIATE, Detection, Feature
 from app.services.faults.injector import inject
@@ -98,7 +98,8 @@ def test_texts_never_name_a_scenario(scenario_id: str) -> None:
     secrets = [text.lower() for s in SCENARIOS for text in (s.id, s.name)]
     secrets += [template.root_cause.lower() for template in TEMPLATES.values()]
     texts = []
-    for case in cases(SLICE_V1):
+    suite = SLICE_V1 if scenario_id in SLICE_V1.scenario_ids else FULL_V1
+    for case in cases(suite):
         if case.fault.scenario_id != scenario_id or case.topology.key != MEDIUM.key:
             continue
         normal = generate_normal(case.topology, case.seed, case.points)

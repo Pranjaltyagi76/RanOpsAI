@@ -18,7 +18,7 @@ class Evidence(_Strict):
     metric_label: str
     unit: str
     at: datetime  # simulated time of the observed value
-    observed_value: float  # a stored telemetry value
+    observed_value: float | None  # a stored telemetry value; None: nothing was reported
     baseline_value: float  # median before the incident
     observation: str
 

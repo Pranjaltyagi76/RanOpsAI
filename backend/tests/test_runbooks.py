@@ -54,11 +54,13 @@ def test_retrieval_ranks_by_matching_symptoms() -> None:
     slow_users = (UE, "latency_ms", "up")
     assert names() == []
     assert names((LINK, "latency_ms", "down")) == []
-    assert names((CELL, "traffic_load_mbps", "up")) == ["cell_congestion"]
-    assert names((LINK, "latency_ms", "up"), slow_users) == [
+    # One runbook fits a change of any single metric.
+    assert set(names((LINK, "packet_loss_pct", "up"))) == {
         "transport_link_degradation",
-        "cell_congestion",
-    ]
+        "kpi_drift",
+    }
+    assert "handover_failure" in names((CELL, "handover_failure_rate_pct", "up"))
+    assert names((LINK, "latency_ms", "up"), slow_users)[0] == "transport_link_degradation"
     assert names((CELL, "prb_utilization_pct", "up"), slow_users)[0] == "cell_congestion"
     assert len(retrieve({slow_users}, limit=1)) == 1
 
