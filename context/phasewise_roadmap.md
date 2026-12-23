@@ -243,7 +243,7 @@ Commands run:       ruff, pytest, alembic check, measure_investigation, oxlint, 
                     browser check (desktop + mobile)
 Results:            228 tests pass on PostgreSQL 16; first diagnoses are in benchmark.md
 Deployed:           not yet (waiting for the Phase 0 accounts)
-Remaining issues:   A second, short incident at the end of a congestion fault can be judged
+Remaining issues:   A second, short incident late in a congestion fault can be judged
                     "no fault" (4 of 103 with visitor seeds).
                     The first investigation after a start loads LangGraph (4.9 s locally); time it
                     on Render.

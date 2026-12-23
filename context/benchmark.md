@@ -146,5 +146,5 @@ Per detector, all 30 cases (20 fault runs, 10 `normal_variation` runs):
 | seeds 10001–10045 | 90 of 90 | 99 of 103 | 20 of 20 | 0 |
 
 - The rules were chosen on seeds 201–215 only (30 of 30 backhaul, 36 of 37 congestion, 3 of 3 false alarms, 1 unsure).
-- All 5 wrong answers are "no fault" for a second congestion incident that covers only the last minutes of the fault. The first incident of the same run was diagnosed correctly.
+- All 5 wrong answers are "no fault" for a second, smaller congestion incident that starts in the last third of the fault (points 222–238 of 180–239). The first incident of the same run was diagnosed correctly.
 - Only two kinds of fault exist so far and they look very different, so these numbers say little about telling similar faults apart. That starts with Phase 8.
