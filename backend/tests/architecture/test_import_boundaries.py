@@ -16,6 +16,9 @@ OBSERVERS = tuple(
     f"app.services.{name}" for name in ("detection", "incidents", "investigation", "runbooks")
 )
 NO_TRUTH = (FAULTS, EVALUATION, HIDDEN_MODELS, BENCHMARKS)
+SIMULATION = "app.services.simulation"
+# Observers may read telemetry and make fault-free data to learn from, but not see how a run began.
+OBSERVABLE = (f"{SIMULATION}.telemetry", f"{SIMULATION}.generator")
 
 # Importing package: (what it must not import, exceptions).
 RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -25,7 +28,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "app.services.benchmarks": ((HIDDEN_MODELS,), ()),
     "app.services.topology": (NO_TRUTH, ()),
     "app.services.jobs": (NO_TRUTH, ()),
-    **{observer: (NO_TRUTH, ()) for observer in OBSERVERS},
+    **{observer: ((*NO_TRUTH, SIMULATION), OBSERVABLE) for observer in OBSERVERS},
     "app.api": (NO_TRUTH, ()),
     # The only router that may show evaluation results, through the service's public functions.
     "app.api.v1.evaluation": ((FAULTS, HIDDEN_MODELS, BENCHMARKS, WRITER), ()),
@@ -94,6 +97,7 @@ def test_every_service_has_a_rule() -> None:
         ("app.api.v1.simulations", "from app.services.faults.scenarios import SCENARIOS"),
         ("app.api.v1.simulations", "from app.services import evaluation"),
         ("app.services.detection.stat", "import app.models.evaluation"),
+        ("app.services.detection.service", "from app.services.simulation import runs"),
         ("app.services.simulation.runs", "from app.services.evaluation import repository"),
         ("app.services.faults.injector", "from app.services.evaluation import writer"),
     ],

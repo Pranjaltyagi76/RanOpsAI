@@ -17,6 +17,7 @@ from app.core.enums import ComponentType, LinkType
 from app.core.metrics import METRICS, METRICS_BY_COMPONENT_TYPE
 from app.core.versions import SIM_VERSION_MAJOR
 from app.services.simulation.profiles import Profile, profile_for
+from app.services.topology.blueprints import TopologyBlueprint
 from app.services.topology.graph import TopologyGraph
 
 SeriesKey = tuple[str, str]  # (component key, metric name)
@@ -45,6 +46,16 @@ class SimTopology:
     key: str
     components: tuple[SimComponent, ...]
     graph: TopologyGraph[str]
+
+    @classmethod
+    def from_blueprint(cls, blueprint: TopologyBlueprint) -> "SimTopology":
+        return cls(
+            key=blueprint.key,
+            components=tuple(
+                SimComponent(c.key, c.component_type, c.link_type) for c in blueprint.components
+            ),
+            graph=TopologyGraph((c.key for c in blueprint.components), blueprint.edges),
+        )
 
     def component(self, key: str) -> SimComponent:
         return next(c for c in self.components if c.key == key)

@@ -6,3 +6,8 @@ APP_VERSION = "0.1.0"
 # Bump MINOR when output changes for identical inputs, MAJOR when seeding changes.
 SIM_VERSION = "sim-1.0.0"
 SIM_VERSION_MAJOR = int(SIM_VERSION.removeprefix("sim-").split(".")[0])
+
+# Bump a detector when its algorithm, defaults, or training set changes.
+STAT_VERSION = "stat-1.0.0"
+IFOREST_VERSION = "iforest-1.0.0"
+GAP_VERSION = "gap-1.0.0"

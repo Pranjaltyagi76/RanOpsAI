@@ -6,27 +6,14 @@ import pytest
 from app.core.metrics import METRICS, METRICS_BY_COMPONENT_TYPE
 from app.core.seeds import BENCHMARK_SEEDS, SHOWCASE_SEEDS, TRAINING_SEEDS, VISITOR_SEEDS
 from app.services.simulation.generator import (
-    SimComponent,
     SimTopology,
     Telemetry,
     generate_normal,
 )
 from app.services.simulation.profiles import profile_for
 from app.services.topology.blueprints import DEMO_MEDIUM, DEMO_SMALL, TopologyBlueprint
-from app.services.topology.graph import TopologyGraph
 
-
-def sim_topology(blueprint: TopologyBlueprint) -> SimTopology:
-    return SimTopology(
-        key=blueprint.key,
-        components=tuple(
-            SimComponent(c.key, c.component_type, c.link_type) for c in blueprint.components
-        ),
-        graph=TopologyGraph((c.key for c in blueprint.components), blueprint.edges),
-    )
-
-
-MEDIUM = sim_topology(DEMO_MEDIUM)
+MEDIUM = SimTopology.from_blueprint(DEMO_MEDIUM)
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +29,7 @@ def _assert_identical(a: Telemetry, b: Telemetry) -> None:
 
 @pytest.mark.parametrize(("blueprint", "series"), [(DEMO_SMALL, 55), (DEMO_MEDIUM, 99)])
 def test_every_component_emits_its_metrics(blueprint: TopologyBlueprint, series: int) -> None:
-    result = generate_normal(sim_topology(blueprint), seed=1, points=240)
+    result = generate_normal(SimTopology.from_blueprint(blueprint), seed=1, points=240)
 
     assert len(result) == series
     assert set(result) == {
@@ -59,7 +46,9 @@ def test_same_seed_is_bit_identical(telemetry: Telemetry) -> None:
 
 def test_different_seed_or_topology_changes_every_series(telemetry: Telemetry) -> None:
     other_seed = generate_normal(MEDIUM, seed=10_002, points=360)
-    other_topology = generate_normal(sim_topology(DEMO_SMALL), seed=10_001, points=360)
+    other_topology = generate_normal(
+        SimTopology.from_blueprint(DEMO_SMALL), seed=10_001, points=360
+    )
 
     for other in (other_seed, other_topology):
         assert not any(np.array_equal(telemetry[key], values) for key, values in other.items())
