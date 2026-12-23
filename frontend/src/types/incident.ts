@@ -5,6 +5,13 @@ import type { ComponentType, LinkType } from './topology'
 
 export type IncidentStatus = 'open' | 'investigating' | 'resolved'
 
+export interface InvestigationSummary {
+  headline: string
+  /** Evidence score from 0 to 1, not a probability. */
+  confidence: number
+  abstained: boolean
+}
+
 export interface Incident {
   id: string
   /** Counts from INC-0001 within its run. */
@@ -23,6 +30,8 @@ export interface Incident {
   /** Nearest to the core first. */
   component_keys: string[]
   detection_count: number
+  /** null: not investigated yet */
+  investigation: InvestigationSummary | null
 }
 
 export interface AffectedComponent {

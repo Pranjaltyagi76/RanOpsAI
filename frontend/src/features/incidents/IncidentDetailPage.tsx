@@ -12,6 +12,7 @@ import { detectionsQuery } from '@/features/detection/queries'
 import { SeverityBadge } from '@/features/detection/SeverityBadge'
 import { simulationQuery } from '@/features/simulations/queries'
 import { TelemetryExplorer } from '@/features/telemetry/TelemetryExplorer'
+import { InvestigationSection } from '@/features/investigation/InvestigationSection'
 import { useBackendReady } from '@/hooks/useBackendWarmup'
 import { formatDateTime, formatSimTime } from '@/lib/format'
 import type { IncidentDetail, IncidentStatus } from '@/types/incident'
@@ -23,7 +24,7 @@ import { incidentQuery, useSetIncidentStatus } from './queries'
 
 const ACTION_LABEL: Record<IncidentStatus, string> = {
   open: 'Set to open',
-  investigating: 'Start investigating',
+  investigating: 'Mark as investigating',
   resolved: 'Mark as resolved',
 }
 
@@ -120,9 +121,9 @@ function IncidentEvidence({ incident, run }: { incident: IncidentDetail; run: Si
       />
 
       {detections.isSuccess && (
-        <section aria-labelledby="evidence-heading" className="space-y-3">
-          <h2 id="evidence-heading" className="text-lg font-semibold">
-            Evidence
+        <section aria-labelledby="detections-heading" className="space-y-3">
+          <h2 id="detections-heading" className="text-lg font-semibold">
+            Detections
           </h2>
           <DetectionTable detections={detections.data.items} />
         </section>
@@ -163,10 +164,11 @@ export default function IncidentDetailPage() {
       />
       <div className="space-y-8">
         <IncidentFacts incident={incident.data} />
+        <InvestigationSection incident={incident.data} />
         {run.isError ? (
           <ErrorState error={run.error} onRetry={() => void run.refetch()} />
         ) : run.isPending ? (
-          <Loading label="Loading evidence…" />
+          <Loading label="Loading simulation…" />
         ) : (
           <IncidentEvidence incident={incident.data} run={run.data} />
         )}

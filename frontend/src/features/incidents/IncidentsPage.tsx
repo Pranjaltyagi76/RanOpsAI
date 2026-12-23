@@ -29,6 +29,7 @@ function IncidentsTable({ incidents }: { incidents: Incident[] }) {
             <th className={HEAD_CLASS}>Incident</th>
             <th className={HEAD_CLASS}>Severity</th>
             <th className={HEAD_CLASS}>Status</th>
+            <th className={HEAD_CLASS}>Investigation</th>
             <th className={HEAD_CLASS}>Simulated time</th>
             <th className={HEAD_CLASS}>Components</th>
             <th className={HEAD_CLASS}>Simulation</th>
@@ -40,7 +41,7 @@ function IncidentsTable({ incidents }: { incidents: Incident[] }) {
             const more = keys.length - LISTED_COMPONENTS
             return (
               <tr key={incident.id} className="border-b last:border-0 hover:bg-accent/40">
-                <td className={cn(CELL_CLASS, 'min-w-64 whitespace-normal')}>
+                <td className={cn(CELL_CLASS, 'min-w-52 whitespace-normal')}>
                   <Link
                     to={`/incidents/${incident.id}`}
                     className="font-medium underline-offset-4 hover:underline"
@@ -57,6 +58,11 @@ function IncidentsTable({ incidents }: { incidents: Incident[] }) {
                 <td className={CELL_CLASS}>
                   <IncidentStatusBadge status={incident.status} />
                 </td>
+                <td className={cn(CELL_CLASS, 'min-w-40 whitespace-normal')}>
+                  {incident.investigation?.headline ?? (
+                    <span className="text-muted-foreground">Not investigated</span>
+                  )}
+                </td>
                 <td className={cn(CELL_CLASS, 'tabular-nums')}>
                   {formatSimTime(incident.started_at)}–{formatSimTime(incident.ended_at)}
                 </td>
@@ -64,7 +70,7 @@ function IncidentsTable({ incidents }: { incidents: Incident[] }) {
                   {keys.slice(0, LISTED_COMPONENTS).join(', ')}
                   {more > 0 && <span className="text-muted-foreground"> +{more}</span>}
                 </td>
-                <td className={CELL_CLASS}>
+                <td className={cn(CELL_CLASS, 'min-w-32 whitespace-normal')}>
                   <Link
                     to={`/simulations/${incident.run_id}`}
                     className="underline-offset-4 hover:underline"
