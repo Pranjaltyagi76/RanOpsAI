@@ -4,19 +4,17 @@ import { Link } from 'react-router'
 
 import { Fact } from '@/components/Fact'
 import { Card, CardContent } from '@/components/ui/card'
-import { formatDateTime, formatNumber, formatSimTime } from '@/lib/format'
+import {
+  formatDateTime,
+  formatNumber,
+  formatShare,
+  formatSimTime,
+  readable,
+} from '@/lib/format'
 import type { CheckResult, Diagnosis, Hypothesis, Investigation } from '@/types/investigation'
 
 const HEAD_CLASS = 'py-2 pr-3 text-left font-medium whitespace-nowrap last:pr-0'
 const CELL_CLASS = 'py-2 pr-3 whitespace-nowrap last:pr-0'
-
-/** `upstream_congestion` → `Upstream congestion` */
-const readable = (name: string) => {
-  const words = name.replaceAll('_', ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
-const percent = (share: number) => `${Math.round(share * 100)} %`
 
 function ComponentLink({ componentKey }: { componentKey: string }) {
   return (
@@ -158,15 +156,15 @@ export function DiagnosisView({ investigation }: { investigation: Investigation 
             <span className="tabular-nums">{diagnosis.confidence.toFixed(2)} of 1</span>
           </Fact>
           <Fact label="Checks met">
-            <span className="tabular-nums">{percent(parts.coverage)}</span>
+            <span className="tabular-nums">{formatShare(parts.coverage)}</span>
           </Fact>
           <Fact label="Lead over the next explanation">
             <span className="tabular-nums">
-              {percent(primary.score - (others[0]?.score ?? 0))}
+              {formatShare(primary.score - (others[0]?.score ?? 0))}
             </span>
           </Fact>
           <Fact label="Complete data">
-            <span className="tabular-nums">{percent(parts.completeness)}</span>
+            <span className="tabular-nums">{formatShare(parts.completeness)}</span>
           </Fact>
         </dl>
 

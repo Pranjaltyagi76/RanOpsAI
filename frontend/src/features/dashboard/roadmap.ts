@@ -15,7 +15,7 @@ export const ROADMAP: RoadmapPhase[] = [
   { phase: 4, name: 'Anomaly detection', status: 'in-progress' },
   { phase: 5, name: 'Incidents', status: 'in-progress' },
   { phase: 6, name: 'Investigation (deterministic)', status: 'in-progress' },
-  { phase: 7, name: 'Evaluation and benchmarks', status: 'planned' },
+  { phase: 7, name: 'Evaluation and benchmarks', status: 'in-progress' },
   { phase: 8, name: 'All 10 scenarios, Mystery mode, optional AI', status: 'planned' },
   { phase: 9, name: 'Reports and polish', status: 'planned' },
   { phase: 10, name: 'Testing and hardening', status: 'planned' },

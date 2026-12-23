@@ -30,6 +30,10 @@ export const router = createBrowserRouter([
         lazy: page(() => import('@/features/incidents/IncidentDetailPage')),
       },
       { path: 'benchmarks', lazy: page(() => import('@/features/benchmarks/BenchmarksPage')) },
+      {
+        path: 'benchmarks/:benchmarkId',
+        lazy: page(() => import('@/features/benchmarks/BenchmarkDetailPage')),
+      },
       { path: 'about', lazy: page(() => import('@/features/about/AboutPage')) },
       { path: '*', lazy: page(() => import('./NotFoundPage')) },
     ],

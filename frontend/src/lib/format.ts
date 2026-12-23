@@ -27,3 +27,15 @@ const SMALL_NUMBER = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 
 
 export const formatNumber = (value: number) =>
   (Math.abs(value) < 1 ? SMALL_NUMBER : NUMBER).format(value)
+
+const SHARE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
+
+/** 0.973 → `97.3 %`; null, when there was nothing to judge → `–` */
+export const formatShare = (share: number | null) =>
+  share === null ? '–' : `${SHARE.format(share * 100)} %`
+
+/** `upstream_congestion` → `Upstream congestion` */
+export function readable(name: string): string {
+  const words = name.replaceAll('_', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}

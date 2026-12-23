@@ -168,8 +168,8 @@ function SimulationForm({
                 </Field>
               </div>
               <p className="text-xs text-muted-foreground">
-                It starts at 03:00 simulated time. The run is public, but it does not reveal which
-                scenario was injected, so note your choice if you want to compare later.
+                It starts at 03:00 simulated time. The run does not say which scenario was injected
+                until all of its incidents are investigated and scored.
               </p>
             </fieldset>
           )}
