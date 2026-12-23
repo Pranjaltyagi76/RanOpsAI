@@ -11,6 +11,8 @@ export interface SimulationRun {
   status: JobStatus
   stage: string | null
   error: string | null
+  /** null: detection was never started. */
+  detection_status: JobStatus | null
   topology_id: string
   topology_key: string
   topology_name: string
@@ -24,6 +26,7 @@ export interface SimulationRun {
   started_at: string | null
   completed_at: string | null
   expires_at: string | null
+  detected_at: string | null
 }
 
 export interface SimulationCreate {
@@ -48,6 +51,8 @@ export interface TelemetrySeries {
   /** [ISO timestamp, value]; null marks missing telemetry. */
   points: [string, number | null][]
   range: [number | null, number | null][] | null
+  /** Lowest and highest normal value per point; null for a side that is not watched. */
+  bounds: [number | null, number | null][] | null
 }
 
 export interface Telemetry {

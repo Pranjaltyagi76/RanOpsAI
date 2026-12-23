@@ -2,6 +2,7 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -11,6 +12,7 @@ import {
 import { Card, CardContent } from '@/components/ui/card'
 import { formatNumber, formatSimTime } from '@/lib/format'
 import type { TelemetrySeries } from '@/types/simulation'
+import { NO_OVERLAYS, type Overlays, OVERLAY_STYLE } from './overlays'
 
 const AXIS_TICK = { fill: 'var(--muted-foreground)', fontSize: 11 }
 
@@ -34,10 +36,36 @@ function summarize(series: TelemetrySeries) {
   }
 }
 
+/**
+ * Hides an alert limit that is far from the data. Right after a level change the limit jumps to
+ * many times the metric's own range, and drawing that would flatten the metric itself.
+ */
+function nearData(limit: number | null, summary: ReturnType<typeof summarize>) {
+  if (limit === null || summary === null) return null
+  const margin = Math.max((summary.max - summary.min) / 2, Math.abs(summary.mean) * 0.001)
+  return limit >= summary.min - margin && limit <= summary.max + margin ? limit : null
+}
+
 /** One metric per chart: units differ, so series never share an axis. */
-export function MetricChart({ series }: { series: TelemetrySeries }) {
-  const data = series.points.map(([time, value]) => ({ time: Date.parse(time), value }))
+export function MetricChart({
+  series,
+  overlays = NO_OVERLAYS,
+}: {
+  series: TelemetrySeries
+  overlays?: Overlays
+}) {
   const summary = summarize(series)
+  const data = series.points.map(([time, value], index) => {
+    const [low, high] = series.bounds?.[index] ?? [null, null]
+    return {
+      time: Date.parse(time),
+      value,
+      low,
+      high,
+      lowLine: nearData(low, summary),
+      highLine: nearData(high, summary),
+    }
+  })
   const unit = series.unit === 'count' ? '' : ` ${series.unit}`
 
   return (
@@ -93,7 +121,8 @@ export function MetricChart({ series }: { series: TelemetrySeries }) {
                   isAnimationActive={false}
                   cursor={{ stroke: 'var(--muted-foreground)', strokeWidth: 1 }}
                   content={({ active, payload, label }) => {
-                    const value = payload?.[0]?.value
+                    const point = payload?.[0]?.payload as (typeof data)[number] | undefined
+                    const value = point?.value
                     if (!active || label === undefined) return null
                     return (
                       <div className="rounded-md border bg-popover px-3 py-2 text-xs shadow-md">
@@ -101,10 +130,49 @@ export function MetricChart({ series }: { series: TelemetrySeries }) {
                           {typeof value === 'number' ? `${formatNumber(value)}${unit}` : 'No data'}
                         </p>
                         <p className="text-muted-foreground">{formatSimTime(Number(label))}</p>
+                        {typeof point?.high === 'number' && (
+                          <p className="text-muted-foreground">
+                            Alert above {formatNumber(point.high)}
+                            {unit}
+                          </p>
+                        )}
+                        {typeof point?.low === 'number' && (
+                          <p className="text-muted-foreground">
+                            Alert below {formatNumber(point.low)}
+                            {unit}
+                          </p>
+                        )}
                       </div>
                     )
                   }}
                 />
+                {(['anomalies', 'gaps'] as const).flatMap((kind) =>
+                  overlays[kind].map(([start, end]) => (
+                    <ReferenceArea
+                      key={`${kind}-${start}`}
+                      x1={start}
+                      x2={end}
+                      fill={OVERLAY_STYLE[kind].fill}
+                      fillOpacity={OVERLAY_STYLE[kind].opacity}
+                      ifOverflow="hidden"
+                    />
+                  )),
+                )}
+                {series.bounds &&
+                  (['lowLine', 'highLine'] as const).map((side) => (
+                    <Line
+                      key={side}
+                      dataKey={side}
+                      type="linear"
+                      stroke="var(--muted-foreground)"
+                      strokeWidth={1}
+                      strokeDasharray="4 3"
+                      dot={false}
+                      activeDot={false}
+                      connectNulls={false}
+                      isAnimationActive={false}
+                    />
+                  ))}
                 {/* Missing telemetry stays a visible gap: never connect across nulls. */}
                 <Line
                   dataKey="value"

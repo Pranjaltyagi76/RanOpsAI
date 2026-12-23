@@ -7,13 +7,16 @@ import { ErrorState } from '@/components/ErrorState'
 import { Field, Select } from '@/components/Field'
 import { Loading } from '@/components/Loading'
 import { Button } from '@/components/ui/button'
+import { detectionsQuery } from '@/features/detection/queries'
 import { COMPONENT_TYPES, TYPE_STYLE } from '@/features/topology/presentation'
 import { topologyGraphQuery } from '@/features/topology/queries'
 import { formatSimTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { SimulationRun } from '@/types/simulation'
 import type { NetworkComponent } from '@/types/topology'
+import { ChartLegend } from './ChartLegend'
 import { MetricChart } from './MetricChart'
+import { overlaysFor } from './overlays'
 import { telemetryQuery } from './queries'
 import { TelemetryTable } from './TelemetryTable'
 
@@ -40,12 +43,17 @@ function RunTelemetry({
     components[0]
   const metric = params.get('metric') ?? ''
 
+  const detected = run.detection_status === 'completed'
+  const detections = useQuery({ ...detectionsQuery(run, component.id), enabled: detected })
+  const found = (detected && detections.data?.items) || []
+
   const telemetry = useQuery(
     telemetryQuery(run.id, {
       componentId: component.id,
       metric,
       from: new Date(RUN_EPOCH + from * HOUR).toISOString(),
       to: new Date(RUN_EPOCH + to * HOUR).toISOString(),
+      bounds: detected,
     }),
   )
   // The unfiltered response lists the component's metrics, for the metric dropdown.
@@ -55,6 +63,7 @@ function RunTelemetry({
       metric: '',
       from: new Date(RUN_EPOCH).toISOString(),
       to: new Date(RUN_EPOCH + hours * HOUR).toISOString(),
+      bounds: detected,
     }),
   )
 
@@ -74,7 +83,7 @@ function RunTelemetry({
   const hourOptions = Array.from({ length: hours + 1 }, (_, hour) => hour)
 
   return (
-    <div className="space-y-4">
+    <div id="telemetry" className="scroll-mt-20 space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Component" className="w-48">
           <Select
@@ -135,6 +144,11 @@ function RunTelemetry({
         </Button>
       </div>
 
+      {detected && !asTable && <ChartLegend />}
+      {detections.isError && (
+        <ErrorState error={detections.error} onRetry={() => void detections.refetch()} />
+      )}
+
       {telemetry.isError ? (
         <ErrorState error={telemetry.error} onRetry={() => void telemetry.refetch()} />
       ) : telemetry.isPending ? (
@@ -151,7 +165,11 @@ function RunTelemetry({
               className={cn('grid gap-4', telemetry.data.series.length > 1 && 'lg:grid-cols-2')}
             >
               {telemetry.data.series.map((series) => (
-                <MetricChart key={series.metric} series={series} />
+                <MetricChart
+                  key={series.metric}
+                  series={series}
+                  overlays={overlaysFor(series.metric, found)}
+                />
               ))}
             </div>
           )}

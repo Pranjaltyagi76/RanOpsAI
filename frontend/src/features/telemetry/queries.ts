@@ -9,6 +9,8 @@ export interface TelemetryFilter {
   metric: string
   from: string
   to: string
+  /** Include the statistical detector's normal range. */
+  bounds: boolean
 }
 
 export const telemetryQuery = (runId: string, filter: TelemetryFilter) =>
@@ -19,6 +21,7 @@ export const telemetryQuery = (runId: string, filter: TelemetryFilter) =>
         component_id: filter.componentId,
         from: filter.from,
         to: filter.to,
+        include_bounds: String(filter.bounds),
       })
       if (filter.metric) params.set('metric', filter.metric)
       return apiFetch<Telemetry>(`/api/v1/simulations/${runId}/telemetry?${params}`, { signal })

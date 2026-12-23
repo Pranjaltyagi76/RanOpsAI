@@ -12,7 +12,7 @@ export const ROADMAP: RoadmapPhase[] = [
   { phase: 1, name: 'Data model and topology', status: 'in-progress' },
   { phase: 2, name: 'Telemetry simulator', status: 'in-progress' },
   { phase: 3, name: 'Fault injection (first 3 scenarios)', status: 'in-progress' },
-  { phase: 4, name: 'Anomaly detection', status: 'planned' },
+  { phase: 4, name: 'Anomaly detection', status: 'in-progress' },
   { phase: 5, name: 'Incidents', status: 'planned' },
   { phase: 6, name: 'Investigation (deterministic)', status: 'planned' },
   { phase: 7, name: 'Evaluation and benchmarks', status: 'planned' },

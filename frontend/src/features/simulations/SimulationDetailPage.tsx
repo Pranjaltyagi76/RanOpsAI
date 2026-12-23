@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/ErrorState'
 import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
 import { Card, CardContent } from '@/components/ui/card'
+import { DetectionPanel } from '@/features/detection/DetectionPanel'
 import { TelemetryExplorer } from '@/features/telemetry/TelemetryExplorer'
 import { useBackendReady } from '@/hooks/useBackendWarmup'
 import { formatDateTime, formatDuration } from '@/lib/format'
@@ -80,7 +81,12 @@ export default function SimulationDetailPage() {
         {run.data.status === 'failed' && (
           <ErrorState error={new Error(run.data.error ?? 'The simulation failed.')} />
         )}
-        {run.data.status === 'completed' && <TelemetryExplorer run={run.data} />}
+        {run.data.status === 'completed' && (
+          <>
+            <DetectionPanel run={run.data} />
+            <TelemetryExplorer run={run.data} />
+          </>
+        )}
       </div>
     </>
   )

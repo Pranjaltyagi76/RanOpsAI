@@ -4,6 +4,7 @@
 
 /* shadcn/ui theme tokens (slate). The app ships in dark mode for an operations-console feel. */
 :root {
+  color-scheme: light;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
@@ -30,6 +31,7 @@
 }
 
 .dark {
+  color-scheme: dark; /* native scrollbars and menus */
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.175 0.04 265.755);
