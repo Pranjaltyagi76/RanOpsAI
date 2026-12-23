@@ -3,10 +3,22 @@
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from statistics import median
+from typing import Protocol
 
-from app.services.detection.types import Detection
+import numpy as np
 
 TOLERANCE_POINTS = 10
+
+
+class Located(Protocol):
+    """All that matching needs to know about a detection."""
+
+    @property
+    def component_key(self) -> str: ...
+    @property
+    def start(self) -> int: ...
+    @property
+    def end(self) -> int: ...
 
 
 @dataclass(frozen=True)
@@ -31,11 +43,21 @@ class DetectionMetrics:
     f1: float | None
     false_positives_per_100_series_hours: float | None  # normal runs only
     median_delay_points: float | None
+    p90_delay_points: float | None
     detections_per_run: float
 
 
+def is_hit(detection: Located, affected: Collection[str], fault_start: int, fault_end: int) -> bool:
+    """Whether a detection belongs to the fault: the right place at about the right time."""
+    return (
+        detection.component_key in affected
+        and detection.start <= fault_end + TOLERANCE_POINTS
+        and detection.end >= fault_start
+    )
+
+
 def score_case(
-    detections: Sequence[Detection],
+    detections: Sequence[Located],
     *,
     affected: Collection[str],
     fault_start: int,
@@ -45,13 +67,7 @@ def score_case(
     interval_seconds: int = 60,
 ) -> CaseResult:
     """A run without affected components is a normal run: there, every detection is false."""
-    hits = [
-        d
-        for d in detections
-        if d.component_key in affected
-        and d.start <= fault_end + TOLERANCE_POINTS
-        and d.end >= fault_start
-    ]
+    hits = [d for d in detections if is_hit(d, affected, fault_start, fault_end)]
     return CaseResult(
         is_fault=bool(affected),
         true_positives=len(hits),
@@ -87,6 +103,7 @@ def aggregate(results: Iterable[CaseResult]) -> DetectionMetrics:
             100 * sum(r.false_positives for r in normals), normal_hours
         ),
         median_delay_points=median(detected) if detected else None,
+        p90_delay_points=float(np.percentile(detected, 90)) if detected else None,
         detections_per_run=(true_positives + false_positives) / max(1, len(results)),
     )
 

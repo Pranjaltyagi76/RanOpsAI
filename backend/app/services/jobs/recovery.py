@@ -32,7 +32,7 @@ def recover(session: Session) -> None:
     benchmarks = session.execute(
         update(BenchmarkRun)
         .where(BenchmarkRun.status.in_(_UNFINISHED))
-        .values(status=JobStatus.FAILED.value)
+        .values(status=JobStatus.FAILED.value, error=INTERRUPTED)
     ).rowcount
     expired = delete_expired_runs(session)
     session.commit()
