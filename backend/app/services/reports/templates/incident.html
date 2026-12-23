@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% from "_parts.html" import fact, print_button, versions %}
+{% block title %}Incident report {{ display_id }}{% endblock %}
+{% block content %}
+<header>
+  <div>
+    <p class="muted small">Incident report {{ display_id }}</p>
+    <h1>{{ incident.title }}</h1>
+    <p class="muted small">Created {{ generated_at | date_time }}</p>
+  </div>
+  {{ print_button(print_script) }}
+</header>
+<p class="notice">Synthetic data from a simulated network. No real equipment is involved.</p>
+
+<p>{{ incident.summary }}</p>
+<dl>
+  {{ fact("Severity", incident.severity | readable) }}
+  {{ fact("Status", incident.status | readable) }}
+  {{ fact("Simulated time (UTC)", (incident.started_at | sim_time) ~ "–" ~ (incident.ended_at | sim_time)) }}
+  {{ fact("Detections", detection_count) }}
+  {{ fact("Affected components", components | map(attribute="component_key") | join(", ")) }}
+</dl>
+
+<h2>Diagnosis</h2>
+{% if diagnosis %}
+  <h3>{{ diagnosis.headline }}</h3>
+  {% if diagnosis.abstained %}
+  <p><strong>Not sure.</strong> {{ diagnosis.abstain_reason }}</p>
+  {% endif %}
+  <p>{{ diagnosis.hypotheses[0].summary }}</p>
+  <p>{{ diagnosis.topology_finding }}</p>
+  <dl>
+    {{ fact("Evidence score", "%.2f of 1" | format(diagnosis.confidence)) }}
+    {{ fact("Root component", diagnosis.root_component or "None") }}
+    {{ fact("Investigated by", "Fixed rules" if diagnosis.provider == "demo" else "AI proposals, checked by fixed rules") }}
+    {{ fact("Investigated", investigation.created_at | date_time) }}
+  </dl>
+  {% if diagnosis.is_fallback %}
+  <p>The AI gave no usable answer, so this is the result of the fixed rules alone.</p>
+  {% endif %}
+  <p class="muted small">The evidence score says how well the observations fit the explanation. It is not a probability.</p>
+
+  <h3>Evidence</h3>
+  {% if diagnosis.evidence %}
+  <div class="table"><table>
+    <thead><tr><th scope="col">Time</th><th scope="col">Component</th><th scope="col">Observation</th></tr></thead>
+    <tbody>
+    {% for item in diagnosis.evidence %}
+      <tr><td>{{ item.at | sim_time }}</td><td class="nowrap">{{ item.component_key }}</td><td>{{ item.observation }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% for chart in charts %}
+  <figure>
+    <strong>{{ chart.title }}</strong>
+    <svg viewBox="0 -4 {{ chart.width }} {{ chart.height + 8 }}" role="img" aria-label="{{ chart.title }} from {{ chart.start | sim_time }} to {{ chart.end | sim_time }}, between {{ chart.low | number }} and {{ chart.high | number }} {{ chart.unit }}">
+      <rect x="{{ chart.window[0] }}" y="-4" width="{{ chart.window[1] }}" height="{{ chart.height + 8 }}" fill="#fcd9b6"/>
+      <line x1="0" x2="{{ chart.width }}" y1="{{ chart.baseline }}" y2="{{ chart.baseline }}" stroke="#526077" stroke-dasharray="4 4"/>
+      {% for line in chart.lines %}
+      <polyline points="{{ line }}" fill="none" stroke="#0369a1" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+      {% endfor %}
+    </svg>
+    <figcaption>{{ chart.start | sim_time }} to {{ chart.end | sim_time }}, {{ chart.low | number }} to {{ chart.high | number }} {{ chart.unit }}. Shaded: the incident. Dashed: the usual value before it.</figcaption>
+  </figure>
+  {% endfor %}
+  {% else %}
+  <p>No lasting change was found that would point to a fault.</p>
+  {% endif %}
+
+  <h3>Explanations tested</h3>
+  <div class="table"><table>
+    <thead><tr><th scope="col">Explanation</th><th scope="col">Checks</th><th scope="col" class="number">Score</th></tr></thead>
+    <tbody>
+    {% for item in diagnosis.hypotheses %}
+      <tr>
+        <th scope="row">{{ item.title }}{% if item.root_component %} on {{ item.root_component }}{% endif %}</th>
+        <td>{% for check in item.checks %}{{ "Yes" if check.satisfied else "No" }}: {{ check.expects }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+        <td class="number">{{ "%.2f" | format(item.score) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if diagnosis.recommended_checks %}
+  <h3>What to check next</h3>
+  <ul>{% for check in diagnosis.recommended_checks %}<li>{{ check.text }}</li>{% endfor %}</ul>
+  {% endif %}
+{% else %}
+  <p>This incident has not been investigated yet.</p>
+{% endif %}
+
+<h2>Score against the truth</h2>
+{% if evaluation %}
+  {% set truth = evaluation.truth %}
+  {% set scores = evaluation.scores %}
+  <p>
+  {% if scores.detection.is_fault %}
+    Injected: <strong>{{ truth.scenario_name }}</strong> on {{ truth.target_component_key }}, {{ truth.severity }} severity,
+    from {{ truth.started_at | sim_time }} to {{ truth.ended_at | sim_time }}.
+  {% elif truth.scenario_name %}
+    Nothing was wrong: it was the harmless scenario <strong>{{ truth.scenario_name }}</strong>.
+  {% else %}
+    Nothing was wrong: the run was normal operation.
+  {% endif %}
+  </p>
+  {% for item in scores.incidents if item.incident_id == display_id %}
+  <p>This incident was {{ {"main": "caused by the fault", "related": "caused by the same fault again", "false_alarm": "a false alarm"}[item.role] }}.
+    Its diagnosis was <strong>{{ {"right": "right", "wrong": "wrong", "unsure": "not sure"}[item.outcome] }}</strong>.</p>
+  {% endfor %}
+  {% if scores.diagnosis %}
+  <dl>
+    {{ fact("Root cause right", scores.diagnosis.root_cause_top1 | answer) }}
+    {{ fact("Root component right", scores.diagnosis.root_component_hit | answer) }}
+    {{ fact("Affected components, overlap", scores.diagnosis.component_jaccard | share) }}
+    {{ fact("Evidence that belongs to the fault", scores.diagnosis.evidence_precision | share) }}
+    {{ fact("Symptoms found", scores.diagnosis.evidence_recall | share) }}
+    {{ fact("Relevant recommendations", scores.diagnosis.check_relevance | share) }}
+    {{ fact("Noticed after", scores.detection.delay_points | measure("points") if scores.detection.delay_points is not none else "Never") }}
+    {{ fact("False detections", scores.detection.false_positives) }}
+  </dl>
+  <p class="muted small">These numbers are for the whole run. They judge the first incident that the fault caused.</p>
+  {% endif %}
+{% else %}
+  <p>What was injected is revealed only after the run has been scored. That has not happened yet.</p>
+{% endif %}
+
+<h2>Detections</h2>
+{% if detections | length < detection_count %}
+<p>The first {{ detections | length }} of {{ detection_count }}.</p>
+{% endif %}
+<div class="table"><table>
+  <thead><tr><th scope="col">Time</th><th scope="col">Component</th><th scope="col">Metric</th><th scope="col">Detector</th><th scope="col">Severity</th><th scope="col">What happened</th></tr></thead>
+  <tbody>
+  {% for item in detections %}
+    <tr>
+      <td class="nowrap">{{ item.started_at | sim_time }}–{{ item.ended_at | sim_time }}</td>
+      <td class="nowrap">{{ item.component }}</td>
+      <td>{{ item.metric }}</td>
+      <td>{{ detector_labels.get(item.detector, item.detector) }}</td>
+      <td>{{ item.severity | readable }}</td>
+      <td>{{ item.explanation }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Configuration and versions</h2>
+<dl>
+  {{ fact("Run", run.label) }}
+  {{ fact("Network", topology.name) }}
+  {{ fact("Points", run.run_parameters.points) }}
+  {{ fact("Interval", run.run_parameters.interval_seconds ~ " s") }}
+  {{ fact("Seed", run.random_seed) }}
+  {{ fact("Started", run.created_at | date_time) }}
+  {{ fact("Simulator", run.simulator_version) }}
+  {{ fact("Investigator", diagnosis.agent_version if diagnosis else "Not used yet") }}
+  {{ fact("Runbook", "version " ~ diagnosis.hypotheses[0].runbook_version if diagnosis else "Not used yet") }}
+  {{ fact("Scoring", evaluation.scoring_version if evaluation else "Not used yet") }}
+  {{ fact("Application", app_version) }}
+  {{ fact("Run id", run.id) }}
+</dl>
+{{ versions(run.detector_config or {}, detector_labels) }}
+
+<h2>Limitations</h2>
+<ul>
+  <li>All telemetry is synthetic. The results say nothing about accuracy in real networks.</li>
+  <li>The simulator injects at most one fault per run, and the rules look for one cause.</li>
+  <li>The runbooks were written with the simulated faults in mind.</li>
+  <li>Recommendations are things for a person to look at. Nothing is changed automatically.</li>
+</ul>
+{% endblock %}

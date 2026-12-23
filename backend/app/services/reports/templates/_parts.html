@@ -1,0 +1,27 @@
+{% macro fact(label, value) %}
+<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+{% endmacro %}
+
+{% macro print_button(script) %}
+<button type="button" id="print">Print or save as PDF</button>
+<script>{{ script | safe }}</script>
+{% endmacro %}
+
+{% macro versions(detectors, labels) %}
+<div class="table"><table>
+  <thead><tr><th scope="col">Detector</th><th scope="col">Version</th><th scope="col">Settings</th></tr></thead>
+  <tbody>
+  {% for name, settings in detectors.items() %}
+    <tr>
+      <th scope="row">{{ labels.get(name, name) }}</th>
+      <td class="nowrap">{{ settings.version }}</td>
+      <td>
+      {%- for key, value in settings.items() if key not in ("version", "model_id", "training_data_hash") -%}
+        {{ key | replace("_", " ") }} {{ value }}{{ ", " if not loop.last }}
+      {%- endfor -%}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}

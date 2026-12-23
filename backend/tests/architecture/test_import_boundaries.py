@@ -29,6 +29,11 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "app.services.topology": (NO_TRUTH, ()),
     "app.services.jobs": (NO_TRUTH, ()),
     "app.services.dashboard": (NO_TRUTH, ()),
+    # Shows the truth only once `evaluation.service` gives it out, which is after the evaluation.
+    "app.services.reports": (
+        NO_TRUTH,
+        (f"{EVALUATION}.service", f"{BENCHMARKS}.service", f"{BENCHMARKS}.comparison"),
+    ),
     **{observer: ((*NO_TRUTH, SIMULATION), OBSERVABLE) for observer in OBSERVERS},
     "app.api": (NO_TRUTH, ()),
     # The only router that may show evaluation results, through the service's public functions.
@@ -106,6 +111,7 @@ def test_every_service_has_a_rule() -> None:
         ("app.services.investigation.service", "from app.services.evaluation import service"),
         ("app.services.benchmarks.service", "from app.models import evaluation"),
         ("app.api.v1.evaluation", "from app.services.evaluation import repository"),
+        ("app.services.reports.service", "from app.services.evaluation import repository"),
         ("app.services.dashboard.service", "from app.services.evaluation import service"),
         ("app.api.v1.benchmarks", "from app.services.benchmarks import orchestrator"),
     ],

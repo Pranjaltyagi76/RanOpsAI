@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% from "_parts.html" import fact, print_button, versions %}
+{% block title %}Benchmark report {{ benchmark.scenario_suite_version }}{% endblock %}
+{% block content %}
+<header>
+  <div>
+    <p class="muted small">Benchmark report</p>
+    <h1>{{ benchmark.scenario_suite_version }}: {{ benchmark.name | lower }}</h1>
+    <p class="muted small">Created {{ generated_at | date_time }}</p>
+  </div>
+  {{ print_button(print_script) }}
+</header>
+<p class="notice">Synthetic data: these results say nothing about accuracy in real networks.</p>
+
+<dl>
+  {{ fact("Cases", configuration.cases) }}
+  {{ fact("With a fault", overall.fault_cases) }}
+  {{ fact("Faults not noticed", overall.missed_faults) }}
+  {{ fact("Incidents diagnosed right", overall.incidents_right ~ " of " ~ overall.incidents) }}
+  {{ fact("Run", benchmark.created_at | date_time) }}
+  {{ fact("Baseline", "Yes" if benchmark.is_baseline else "No") }}
+</dl>
+
+<h2>Results</h2>
+{% if comparison %}
+{% set regressions = comparison.changes | selectattr("regression") | list | length %}
+<p>Compared with the baseline of {{ comparison.against.benchmark.created_at | date_time }}.
+{% if not comparison.comparable %}It used other cases or other scoring rules, so a difference does not mean better or worse.
+{% elif regressions == 0 %}No regressions.
+{% else %}<strong>{{ regressions }} {{ "regression" if regressions == 1 else "regressions" }}.</strong>
+{% endif %}</p>
+<div class="table"><table>
+  <thead><tr><th scope="col">Metric</th><th scope="col" class="number">Baseline</th><th scope="col" class="number">This one</th></tr></thead>
+  <tbody>
+  {% for change in comparison.changes %}
+    <tr>
+      <th scope="row">{{ change.label }}{% if change.regression %} <strong>(regression)</strong>{% endif %}</th>
+      <td class="number">{{ change.before | measure(change.kind) }}</td>
+      <td class="number">{{ change.after | measure(change.kind) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p>There is no other baseline of this suite to compare with.</p>
+<div class="table"><table>
+  <thead><tr><th scope="col">Metric</th><th scope="col" class="number">Whole suite</th></tr></thead>
+  <tbody>
+  {% for metric in metrics %}
+    <tr><th scope="row">{{ metric.label }}</th><td class="number">{{ overall[metric.name] | measure(metric.kind) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+<h3>By scenario</h3>
+<div class="table"><table>
+  <thead><tr>
+    <th scope="col">Scenario</th>
+    <th scope="col" class="number">Cases</th>
+    <th scope="col" class="number">Faults noticed</th>
+    <th scope="col" class="number">Root cause right</th>
+    <th scope="col" class="number">Component right</th>
+    <th scope="col" class="number">Symptoms found</th>
+    <th scope="col" class="number">False detections</th>
+    <th scope="col" class="number">Median delay</th>
+  </tr></thead>
+  <tbody>
+  {% for name, summary in scenarios %}
+    <tr>
+      <th scope="row">{{ name | readable }}</th>
+      <td class="number">{{ summary.cases }}</td>
+      <td class="number">{{ summary.detection_recall | share }}</td>
+      <td class="number">{{ summary.root_cause_top1 | share }}</td>
+      <td class="number">{{ summary.root_component_hit | share }}</td>
+      <td class="number">{{ summary.evidence_recall | share }}</td>
+      <td class="number">{{ summary.false_positives }}</td>
+      <td class="number">{{ summary.median_delay_points | measure("points") }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="muted small">A dash means there was nothing to judge.</p>
+
+<h2>Cases</h2>
+<div class="table"><table>
+  <thead><tr><th scope="col">Scenario</th><th scope="col">Target</th><th scope="col">Severity</th><th scope="col">Network</th><th scope="col" class="number">Seed</th><th scope="col">Noticed</th><th scope="col">Diagnosis per incident</th></tr></thead>
+  <tbody>
+  {% for case in cases %}
+    {% set detection = case.metrics.detection %}
+    <tr>
+      <th scope="row">{{ case.scenario_id | readable }}</th>
+      <td class="nowrap">{{ case.target_component_key }}</td>
+      <td>{{ case.severity | readable }}</td>
+      <td class="nowrap">{{ case.topology_key }}</td>
+      <td class="number">{{ case.seed }}</td>
+      <td>
+      {%- if not detection.is_fault -%}{{ "False alarm" if detection.false_positives else "Nothing, right" }}
+      {%- elif detection.delay_points is none -%}Missed
+      {%- else -%}After {{ detection.delay_points }} min
+      {%- endif -%}
+      </td>
+      <td>{% for item in case.metrics.incidents %}{{ {"right": "Right", "wrong": "Wrong", "unsure": "Not sure"}[item.outcome] }}{{ ", " if not loop.last }}{% else %}{{ "No incident" if detection.is_fault else "–" }}{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Configuration and versions</h2>
+<dl>
+  {{ fact("Networks", configuration.topologies | join(", ")) }}
+  {{ fact("Seeds", configuration.seeds | join(", ")) }}
+  {{ fact("Simulator", configuration.simulator_version) }}
+  {{ fact("Investigator", configuration.agent_version) }}
+  {{ fact("Provider", configuration.provider) }}
+  {{ fact("Abstains below", configuration.abstain_threshold) }}
+  {{ fact("Scoring", configuration.scoring_version) }}
+  {{ fact("Code version", configuration.commit[:7] if configuration.commit else "Not recorded") }}
+  {{ fact("Application", app_version) }}
+  {{ fact("Benchmark id", benchmark.id) }}
+</dl>
+{{ versions(configuration.detectors, detector_labels) }}
+<p>A detection counts as right if it is on an affected component and overlaps the fault, or starts up to
+{{ configuration.matching.tolerance_points }} points after it. Detections up to {{ configuration.matching.group_gap_points }} points and
+{{ configuration.matching.group_hops }} steps in the network apart form one incident.</p>
+
+<h2>Limitations</h2>
+<ul>
+  <li>Each fault leaves its own clean pattern in the synthetic data, and the runbooks were written with these patterns in mind. High scores are therefore expected.</li>
+  <li>There are only a few cases per scenario, so one case changes a percentage a lot.</li>
+  <li>Runs without a fault are few. The rate of false alarms is a rough estimate.</li>
+  <li>Benchmarks always use the fixed rules, never an AI.</li>
+</ul>
+{% endblock %}
