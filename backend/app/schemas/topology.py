@@ -27,7 +27,7 @@ class TopologyDetailResponse(TopologySummaryResponse):
     component_counts: dict[ComponentType, int]
 
 
-class ComponentResponse(_FromAttributes):
+class ComponentResponse(BaseModel):
     id: uuid.UUID
     component_key: str
     name: str

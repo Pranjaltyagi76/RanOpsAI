@@ -1,7 +1,6 @@
 """Detectors, detection jobs, and their results."""
 
 import uuid
-from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Request, status
@@ -9,6 +8,7 @@ from fastapi import APIRouter, Request, status
 from app.api.deps import DbSession, Jobs
 from app.core.metrics import METRICS
 from app.core.rate_limit import DETECTION_LIMIT, limiter
+from app.models.public import SimulationRun
 from app.schemas.common import Limit, Offset, Page
 from app.schemas.detection import (
     DetectionResponse,
@@ -22,6 +22,7 @@ from app.services.detection import service
 from app.services.detection.catalogue import list_detectors
 from app.services.detection.engine import DetectorConfig
 from app.services.detection.stat import StatConfig
+from app.services.incidents.service import display_id
 from app.services.simulation import runs, telemetry
 
 router = APIRouter(tags=["detection"])
@@ -65,25 +66,33 @@ def list_detections(
     run_id: uuid.UUID,
     session: DbSession,
     component_id: uuid.UUID | None = None,
+    incident_id: uuid.UUID | None = None,
     detector: Literal["stat", "iforest", "gap"] | None = None,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Page[DetectionResponse]:
     run, _ = runs.get_run(session, run_id)
     rows, total = service.list_detections(
-        session, run, component_id=component_id, detector=detector, limit=limit, offset=offset
+        session,
+        run,
+        component_id=component_id,
+        incident_id=incident_id,
+        detector=detector,
+        limit=limit,
+        offset=offset,
     )
-    interval = timedelta(seconds=run.run_parameters["interval_seconds"])
-    items = [_response(row, interval) for row in rows]
+    items = [_response(run, row) for row in rows]
     return Page(items=items, total=total, limit=limit, offset=offset)
 
 
-def _response(row: service.DetectionRow, interval: timedelta) -> DetectionResponse:
-    detection, component = row
+def _response(run: SimulationRun, row: service.DetectionRow) -> DetectionResponse:
+    detection, component, incident_number = row
     evidence = detection.evidence
     metric = METRICS.get(detection.metric_name)  # None for multivariate detections
     return DetectionResponse(
         id=detection.id,
+        incident_id=detection.incident_id,
+        incident_display_id=display_id(incident_number) if incident_number else None,
         component_id=component.id,
         component_key=component.component_key,
         component_type=component.component_type,
@@ -92,8 +101,8 @@ def _response(row: service.DetectionRow, interval: timedelta) -> DetectionRespon
         unit=metric.unit if metric else None,
         detector=detection.detector_name,
         detector_version=detection.detector_version,
-        started_at=telemetry.RUN_EPOCH + detection.window_start * interval,
-        ended_at=telemetry.RUN_EPOCH + detection.window_end * interval,
+        started_at=telemetry.time_at(run, detection.window_start),
+        ended_at=telemetry.time_at(run, detection.window_end),
         duration_points=detection.window_end - detection.window_start + 1,
         score=detection.anomaly_score,
         threshold=evidence["threshold"],

@@ -20,6 +20,12 @@ from app.services.topology.service import LoadedTopology
 # Fixed, so a run's timestamps are as reproducible as its values.
 RUN_EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
 
+
+def time_at(run: SimulationRun, point: int) -> datetime:
+    """Simulated time of a point index."""
+    return RUN_EPOCH + point * timedelta(seconds=run.run_parameters["interval_seconds"])
+
+
 _Limit = NDArray[np.float64] | None
 Bounds = Callable[[str, NDArray[np.float64]], tuple[_Limit, _Limit]]
 

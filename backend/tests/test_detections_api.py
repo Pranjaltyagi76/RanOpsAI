@@ -123,7 +123,10 @@ def test_detecting_again_replaces_the_results(
     second = _list(db_client, faulty)
 
     def content(page: dict) -> list[dict]:
-        return [{k: v for k, v in item.items() if k != "id"} for item in page["items"]]
+        return [
+            {k: v for k, v in item.items() if k not in ("id", "incident_id")}
+            for item in page["items"]
+        ]
 
     assert content(first) == content(second)
     assert db.scalar(select(func.count()).select_from(DetectionResult)) == second["total"]

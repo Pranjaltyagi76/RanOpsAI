@@ -12,17 +12,19 @@ from sqlalchemy.orm import Session
 
 from app.core.enums import JobStatus
 from app.core.errors import AppError
-from app.models.public import DetectionResult, NetworkComponent, SimulationRun
+from app.models.public import DetectionResult, Incident, NetworkComponent, SimulationRun
 from app.services.detection import iforest, stat
 from app.services.detection.engine import DetectorConfig, detect
 from app.services.detection.types import Detection
+from app.services.incidents import service as incidents
 from app.services.jobs.runner import JobRunner
 from app.services.simulation import telemetry
 from app.services.topology import service as topology_service
 
 logger = logging.getLogger(__name__)
 
-DetectionRow = tuple[DetectionResult, NetworkComponent]
+# With the number of the incident it belongs to.
+DetectionRow = tuple[DetectionResult, NetworkComponent, int | None]
 
 _ACTIVE = (JobStatus.QUEUED.value, JobStatus.RUNNING.value)
 
@@ -30,7 +32,11 @@ _ACTIVE = (JobStatus.QUEUED.value, JobStatus.RUNNING.value)
 def start_detection(
     session: Session, jobs: JobRunner, run: SimulationRun, config: DetectorConfig
 ) -> None:
-    """Queue detection. Running it again replaces the earlier results."""
+    """Queue detection. Running it again replaces the earlier detections and incidents."""
+    if run.is_showcase:
+        raise AppError(
+            "The showcase cannot be changed.", code="showcase_read_only", status_code=409
+        )
     if run.status != JobStatus.COMPLETED:
         raise AppError("This run has no telemetry yet.", code="run_not_completed", status_code=409)
     # One conditional update, so that two requests at once cannot both start a job.
@@ -57,7 +63,10 @@ def start_detection(
 
 
 def execute_detection(session: Session, run_id: uuid.UUID, config: DetectorConfig) -> None:
-    """Job: run all detectors over a run's stored telemetry and replace its results."""
+    """Job: run all detectors over a run's stored telemetry and group what they find.
+
+    Detections and incidents are replaced together, or not at all.
+    """
     run = session.get(SimulationRun, run_id)
     if run is None or run.detection_status != JobStatus.QUEUED:
         return
@@ -73,12 +82,15 @@ def execute_detection(session: Session, run_id: uuid.UUID, config: DetectorConfi
         types = {c.component_key: c.component_type for c in topology.components.values()}
         detections = detect(telemetry.load(session, run, topology), types, config)
         count = len(detections)
+        run.stage = "grouping"
+        session.commit()
 
         session.execute(delete(DetectionResult).where(DetectionResult.run_id == run_id))
-        if detections:
+        assigned = incidents.replace_incidents(session, run, topology, detections)
+        if assigned:
             session.execute(
                 insert(DetectionResult),
-                [_row(run_id, ids[d.component_key], d) for d in detections],
+                [_row(run_id, incident_id, ids[d.component_key], d) for incident_id, d in assigned],
             )
         settings = config.describe()
         settings[iforest.NAME]["training_data_hash"] = iforest.trained_models(
@@ -104,9 +116,12 @@ def execute_detection(session: Session, run_id: uuid.UUID, config: DetectorConfi
     )
 
 
-def _row(run_id: uuid.UUID, component_id: uuid.UUID, detection: Detection) -> dict:
+def _row(
+    run_id: uuid.UUID, incident_id: uuid.UUID, component_id: uuid.UUID, detection: Detection
+) -> dict:
     return {
         "run_id": run_id,
+        "incident_id": incident_id,
         "component_id": component_id,
         "metric_name": detection.metric,
         "detector_name": detection.detector,
@@ -131,6 +146,7 @@ def list_detections(
     run: SimulationRun,
     *,
     component_id: uuid.UUID | None,
+    incident_id: uuid.UUID | None,
     detector: str | None,
     limit: int,
     offset: int,
@@ -145,13 +161,16 @@ def list_detections(
     conditions = [DetectionResult.run_id == run.id]
     if component_id is not None:
         conditions.append(DetectionResult.component_id == component_id)
+    if incident_id is not None:
+        conditions.append(DetectionResult.incident_id == incident_id)
     if detector is not None:
         conditions.append(DetectionResult.detector_name == detector)
 
     total = session.scalar(select(func.count()).select_from(DetectionResult).where(*conditions))
     rows = session.execute(
-        select(DetectionResult, NetworkComponent)
+        select(DetectionResult, NetworkComponent, Incident.number)
         .join(NetworkComponent, NetworkComponent.id == DetectionResult.component_id)
+        .outerjoin(Incident, Incident.id == DetectionResult.incident_id)
         .where(*conditions)
         .order_by(
             DetectionResult.window_start,
@@ -163,7 +182,7 @@ def list_detections(
         .limit(limit)
         .offset(offset)
     )
-    return [(detection, component) for detection, component in rows], total or 0
+    return [(detection, component, number) for detection, component, number in rows], total or 0
 
 
 def normal_range(run: SimulationRun) -> telemetry.Bounds:

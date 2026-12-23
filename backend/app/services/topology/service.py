@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.enums import ComponentStatus, ComponentType, LinkType
+from app.core.enums import ComponentType, LinkType
 from app.core.errors import NotFoundError
 from app.models.public import NetworkComponent, Topology, TopologyEdge
 from app.services.topology.graph import TopologyGraph
@@ -28,11 +28,6 @@ class ComponentView:
     component_type: ComponentType
     link_type: LinkType | None
     metadata: dict[str, Any]
-
-    @property
-    def status(self) -> ComponentStatus:
-        # Incidents, the only source of a non-normal status, arrive in Phase 5.
-        return ComponentStatus.NORMAL
 
 
 @dataclass(frozen=True)
@@ -65,6 +60,7 @@ class LoadedTopology:
     components: dict[uuid.UUID, ComponentView]
     edges: tuple[EdgeView, ...]
     graph: TopologyGraph[uuid.UUID]
+    key_graph: TopologyGraph[str]  # the same graph with component keys as nodes
 
     @property
     def component_counts(self) -> dict[ComponentType, int]:
@@ -171,9 +167,13 @@ def _load(session: Session, topology: Topology) -> LoadedTopology:
             select(TopologyEdge).where(TopologyEdge.topology_id == topology.id)
         )
     )
+    keys = {component.id: component.component_key for component in components.values()}
     return LoadedTopology(
         summary=_summary(topology, len(components)),
         components=components,
         edges=edges,
         graph=TopologyGraph(components, ((edge.source, edge.target) for edge in edges)),
+        key_graph=TopologyGraph(
+            keys.values(), ((keys[edge.source], keys[edge.target]) for edge in edges)
+        ),
     )

@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import ColumnElement, delete, func, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -24,7 +24,6 @@ from app.services.jobs.runner import JobRunner
 from app.services.simulation import telemetry
 from app.services.simulation.generator import SimComponent, SimTopology, generate_normal
 from app.services.topology import service as topology_service
-from app.services.topology.graph import TopologyGraph
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +50,6 @@ class ScenarioRequest:
     target_component_id: uuid.UUID
     severity: FaultSeverity
     duration_points: int
-
-
-def _not_expired() -> ColumnElement[bool]:
-    return or_(SimulationRun.expires_at.is_(None), SimulationRun.expires_at > func.now())
 
 
 def start_run(
@@ -184,25 +179,24 @@ def execute_run(session: Session, run_id: uuid.UUID, fault: FaultConfig | None =
 
 
 def to_sim_topology(loaded: topology_service.LoadedTopology) -> SimTopology:
-    keys = {id_: component.component_key for id_, component in loaded.components.items()}
     return SimTopology(
         key=loaded.summary.key,
         components=tuple(
             SimComponent(c.component_key, c.component_type, c.link_type)
             for c in loaded.components.values()
         ),
-        graph=TopologyGraph(
-            keys.values(), ((keys[edge.source], keys[edge.target]) for edge in loaded.edges)
-        ),
+        graph=loaded.key_graph,
     )
 
 
 def list_runs(session: Session, *, limit: int, offset: int) -> tuple[list[RunRow], int]:
-    total = session.scalar(select(func.count()).select_from(SimulationRun).where(_not_expired()))
+    total = session.scalar(
+        select(func.count()).select_from(SimulationRun).where(SimulationRun.not_expired())
+    )
     rows = session.execute(
         select(SimulationRun, Topology)
         .join(Topology, Topology.id == SimulationRun.topology_id)
-        .where(_not_expired())
+        .where(SimulationRun.not_expired())
         .order_by(SimulationRun.created_at.desc(), SimulationRun.id)
         .limit(limit)
         .offset(offset)
@@ -214,7 +208,7 @@ def get_run(session: Session, run_id: uuid.UUID) -> RunRow:
     row = session.execute(
         select(SimulationRun, Topology)
         .join(Topology, Topology.id == SimulationRun.topology_id)
-        .where(SimulationRun.id == run_id, _not_expired())
+        .where(SimulationRun.id == run_id, SimulationRun.not_expired())
     ).one_or_none()
     if row is None:
         raise NotFoundError("Run not found. It may have expired.", code="run_not_found")

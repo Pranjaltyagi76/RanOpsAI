@@ -51,6 +51,8 @@ class FeatureResponse(BaseModel):
 
 class DetectionResponse(BaseModel):
     id: uuid.UUID
+    incident_id: uuid.UUID | None
+    incident_display_id: str | None
     component_id: uuid.UUID
     component_key: str
     component_type: ComponentType

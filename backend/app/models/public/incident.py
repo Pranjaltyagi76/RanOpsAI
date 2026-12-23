@@ -3,7 +3,7 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import CheckConstraint, Float, ForeignKey, Index, Text
+from sqlalchemy import CheckConstraint, Float, ForeignKey, Index, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -21,6 +21,10 @@ class DetectionResult(Base):
 
     id: Mapped[UuidPk]
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("simulation_runs.id", ondelete="CASCADE"))
+    # NULL only for results older than incidents.
+    incident_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), index=True
+    )
     component_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("network_components.id"))
     metric_name: Mapped[str] = mapped_column(Text)
     detector_name: Mapped[str] = mapped_column(Text)
@@ -37,15 +41,16 @@ class DetectionResult(Base):
 class Incident(Base):
     __tablename__ = "incidents"
     __table_args__ = (
+        UniqueConstraint("run_id", "number"),
         Index(None, "severity", "status"),
         one_of("severity", IncidentSeverity),
         one_of("status", IncidentStatus),
     )
 
     id: Mapped[UuidPk]
-    run_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("simulation_runs.id", ondelete="CASCADE"), index=True
-    )
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("simulation_runs.id", ondelete="CASCADE"))
+    # Counts from 1 within a run; shown as INC-0001.
+    number: Mapped[int]
     title: Mapped[str] = mapped_column(Text)
     severity: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, default=IncidentStatus.OPEN.value)

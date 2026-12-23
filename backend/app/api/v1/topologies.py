@@ -1,10 +1,16 @@
-"""Read-only topology endpoints. Topologies are created only by the seed script."""
+"""Read-only topology endpoints. Topologies are created only by the seed script.
+
+All runs share a topology, so component status exists only per run: pass `run_id` to get the state
+of the network in that run. Without it every component is normal.
+"""
 
 import uuid
 
 from fastapi import APIRouter
 
 from app.api.deps import DbSession
+from app.core.enums import ComponentStatus
+from app.core.errors import AppError
 from app.schemas.common import Limit, Offset, Page
 from app.schemas.topology import (
     ComponentDetailResponse,
@@ -15,6 +21,8 @@ from app.schemas.topology import (
     TopologyGraphResponse,
     TopologySummaryResponse,
 )
+from app.services.incidents import service as incidents
+from app.services.simulation import runs
 from app.services.topology import service
 
 router = APIRouter(tags=["topology"])
@@ -37,25 +45,57 @@ def get_topology(topology_id: uuid.UUID, session: DbSession) -> TopologyDetailRe
 
 
 @router.get("/topologies/{topology_id}/graph", response_model=TopologyGraphResponse)
-def get_topology_graph(topology_id: uuid.UUID, session: DbSession) -> TopologyGraphResponse:
+def get_topology_graph(
+    topology_id: uuid.UUID, session: DbSession, run_id: uuid.UUID | None = None
+) -> TopologyGraphResponse:
     loaded = service.get_topology(session, topology_id)
+    statuses = _statuses(session, topology_id, run_id)
     return TopologyGraphResponse(
         topology=TopologySummaryResponse.model_validate(loaded.summary),
-        nodes=[ComponentResponse.model_validate(c) for c in loaded.components.values()],
+        nodes=[_component(c, statuses) for c in loaded.components.values()],
         edges=[EdgeResponse.model_validate(edge) for edge in loaded.edges],
     )
 
 
 @router.get("/components/{component_id}", response_model=ComponentDetailResponse)
-def get_component(component_id: uuid.UUID, session: DbSession) -> ComponentDetailResponse:
+def get_component(
+    component_id: uuid.UUID, session: DbSession, run_id: uuid.UUID | None = None
+) -> ComponentDetailResponse:
     detail = service.get_component(session, component_id)
-    component = ComponentResponse.model_validate(detail.component)
+    component = _component(detail.component, _statuses(session, detail.topology.id, run_id))
     return ComponentDetailResponse(
         **component.model_dump(),
         topology_id=detail.topology.id,
         topology_key=detail.topology.key,
         upstream=[_related(item) for item in detail.upstream],
         downstream=[_related(item) for item in detail.downstream],
+    )
+
+
+def _statuses(
+    session: DbSession, topology_id: uuid.UUID, run_id: uuid.UUID | None
+) -> dict[uuid.UUID, ComponentStatus]:
+    if run_id is None:
+        return {}
+    run, _ = runs.get_run(session, run_id)
+    if run.topology_id != topology_id:
+        raise AppError(
+            "This run uses another topology.", code="run_topology_mismatch", status_code=422
+        )
+    return incidents.component_statuses(session, run)
+
+
+def _component(
+    component: service.ComponentView, statuses: dict[uuid.UUID, ComponentStatus]
+) -> ComponentResponse:
+    return ComponentResponse(
+        id=component.id,
+        component_key=component.component_key,
+        name=component.name,
+        component_type=component.component_type,
+        link_type=component.link_type,
+        status=statuses.get(component.id, ComponentStatus.NORMAL),
+        metadata=component.metadata,
     )
 
 

@@ -3,7 +3,16 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ColumnElement,
+    ForeignKey,
+    Text,
+    UniqueConstraint,
+    func,
+    or_,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, REAL
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -56,6 +65,11 @@ class SimulationRun(Base):
     detected_at: Mapped[Timestamp | None]
     # Versions and settings, kept even when nothing was detected.
     detector_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+    @classmethod
+    def not_expired(cls) -> ColumnElement[bool]:
+        """Expired runs are hidden at once, even if they are deleted only later."""
+        return or_(cls.expires_at.is_(None), cls.expires_at > func.now())
 
 
 class TelemetrySeries(Base):
