@@ -48,19 +48,19 @@ def start_simulation(
         else None,
         mystery=body.mystery,
     )
-    return _run_response(row)
+    return run_response(row)
 
 
 @router.get("", response_model=Page[RunResponse])
 def list_simulations(session: DbSession, limit: Limit = 20, offset: Offset = 0) -> Page:
     rows, total = runs.list_runs(session, limit=limit, offset=offset)
-    items = [_run_response(row) for row in rows]
+    items = [run_response(row) for row in rows]
     return Page[RunResponse](items=items, total=total, limit=limit, offset=offset)
 
 
 @router.get("/{run_id}", response_model=RunResponse)
 def get_simulation(run_id: uuid.UUID, session: DbSession) -> RunResponse:
-    return _run_response(runs.get_run(session, run_id))
+    return run_response(runs.get_run(session, run_id))
 
 
 @router.get("/{run_id}/status", response_model=RunStatusResponse)
@@ -108,7 +108,7 @@ def get_simulation_telemetry(
     )
 
 
-def _run_response(row: runs.RunRow) -> RunResponse:
+def run_response(row: runs.RunRow) -> RunResponse:
     run, topology = row
     return RunResponse(
         id=run.id,

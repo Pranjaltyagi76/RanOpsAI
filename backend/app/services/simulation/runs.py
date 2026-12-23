@@ -250,6 +250,17 @@ def get_run(session: Session, run_id: uuid.UUID) -> RunRow:
     return row[0], row[1]
 
 
+def newest_completed(session: Session) -> RunRow | None:
+    row = session.execute(
+        select(SimulationRun, Topology)
+        .join(Topology, Topology.id == SimulationRun.topology_id)
+        .where(SimulationRun.not_expired(), SimulationRun.status == JobStatus.COMPLETED.value)
+        .order_by(SimulationRun.created_at.desc(), SimulationRun.id)
+        .limit(1)
+    ).one_or_none()
+    return row and (row[0], row[1])
+
+
 def delete_expired_runs(session: Session) -> int:
     """Telemetry, results, and hidden data go with the run (ON DELETE CASCADE)."""
     return session.execute(

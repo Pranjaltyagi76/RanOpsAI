@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.v1.ai import router as ai_router
 from app.api.v1.benchmarks import router as benchmarks_router
+from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.detections import router as detections_router
 from app.api.v1.evaluation import router as evaluation_router
 from app.api.v1.incidents import router as incidents_router
@@ -13,6 +14,7 @@ from app.api.v1.simulations import router as simulations_router
 from app.api.v1.topologies import router as topologies_router
 
 api_router = APIRouter(prefix="/api/v1")
+api_router.include_router(dashboard_router)
 api_router.include_router(topologies_router)
 api_router.include_router(scenarios_router)
 api_router.include_router(simulations_router)

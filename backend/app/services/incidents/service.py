@@ -36,8 +36,8 @@ TRANSITIONS: dict[IncidentStatus, frozenset[IncidentStatus]] = {
 @dataclass(frozen=True)
 class IncidentFilter:
     run_id: uuid.UUID | None = None
-    severity: IncidentSeverity | None = None
-    status: IncidentStatus | None = None
+    severities: tuple[IncidentSeverity, ...] = ()  # empty: any
+    statuses: tuple[IncidentStatus, ...] = ()
     component_key: str | None = None
     # Incidents that were active at some moment of this simulated time range.
     start: datetime | None = None
@@ -107,21 +107,26 @@ def list_incidents(
     session: Session, wanted: IncidentFilter, *, limit: int, offset: int
 ) -> tuple[list[IncidentView], int]:
     """Newest run first; within a run in order of time."""
-    conditions = _conditions(wanted)
-    total = session.scalar(
-        select(func.count())
-        .select_from(Incident)
-        .join(SimulationRun, SimulationRun.id == Incident.run_id)
-        .where(*conditions)
-    )
     rows = session.execute(
         _select_views()
-        .where(*conditions)
+        .where(*_conditions(wanted))
         .order_by(SimulationRun.created_at.desc(), SimulationRun.id, Incident.number)
         .limit(limit)
         .offset(offset)
     ).all()
-    return [_view(session, *row) for row in rows], total or 0
+    return [_view(session, *row) for row in rows], count_incidents(session, wanted)
+
+
+def count_incidents(session: Session, wanted: IncidentFilter) -> int:
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(Incident)
+            .join(SimulationRun, SimulationRun.id == Incident.run_id)
+            .where(*_conditions(wanted))
+        )
+        or 0
+    )
 
 
 def get_incident(session: Session, incident_id: uuid.UUID) -> IncidentView:
@@ -208,10 +213,10 @@ def _conditions(wanted: IncidentFilter) -> list[ColumnElement[bool]]:
     conditions = [SimulationRun.not_expired()]
     if wanted.run_id is not None:
         conditions.append(Incident.run_id == wanted.run_id)
-    if wanted.severity is not None:
-        conditions.append(Incident.severity == wanted.severity.value)
-    if wanted.status is not None:
-        conditions.append(Incident.status == wanted.status.value)
+    if wanted.severities:
+        conditions.append(Incident.severity.in_([s.value for s in wanted.severities]))
+    if wanted.statuses:
+        conditions.append(Incident.status.in_([s.value for s in wanted.statuses]))
     if wanted.component_key is not None:
         conditions.append(
             select(DetectionResult.id)

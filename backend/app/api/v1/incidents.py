@@ -33,9 +33,16 @@ def list_incidents(
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Page[IncidentResponse]:
-    wanted = service.IncidentFilter(run_id, severity, status, component_key, start, end)
+    wanted = service.IncidentFilter(
+        run_id=run_id,
+        severities=(severity,) if severity else (),
+        statuses=(status,) if status else (),
+        component_key=component_key,
+        start=start,
+        end=end,
+    )
     views, total = service.list_incidents(session, wanted, limit=limit, offset=offset)
-    items = [IncidentResponse(**_fields(view)) for view in views]
+    items = [IncidentResponse(**incident_fields(view)) for view in views]
     return Page(items=items, total=total, limit=limit, offset=offset)
 
 
@@ -51,7 +58,7 @@ def update_incident(
     return _detail(session, service.set_status(session, incident_id, body.status))
 
 
-def _fields(view: service.IncidentView) -> dict:
+def incident_fields(view: service.IncidentView) -> dict:
     incident = view.incident
     return {
         "id": incident.id,
@@ -81,7 +88,7 @@ def _detail(session: DbSession, view: service.IncidentView) -> IncidentDetailRes
     # Showcase incidents never change.
     allowed = () if view.run.is_showcase else service.TRANSITIONS[view.incident.status]
     return IncidentDetailResponse(
-        **_fields(view),
+        **incident_fields(view),
         allowed_statuses=[status for status in IncidentStatus if status in allowed],
         components=[
             AffectedComponentResponse(

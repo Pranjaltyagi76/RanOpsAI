@@ -28,6 +28,7 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "app.services.benchmarks": ((HIDDEN_MODELS,), ()),
     "app.services.topology": (NO_TRUTH, ()),
     "app.services.jobs": (NO_TRUTH, ()),
+    "app.services.dashboard": (NO_TRUTH, ()),
     **{observer: ((*NO_TRUTH, SIMULATION), OBSERVABLE) for observer in OBSERVERS},
     "app.api": (NO_TRUTH, ()),
     # The only router that may show evaluation results, through the service's public functions.
@@ -105,6 +106,7 @@ def test_every_service_has_a_rule() -> None:
         ("app.services.investigation.service", "from app.services.evaluation import service"),
         ("app.services.benchmarks.service", "from app.models import evaluation"),
         ("app.api.v1.evaluation", "from app.services.evaluation import repository"),
+        ("app.services.dashboard.service", "from app.services.evaluation import service"),
         ("app.api.v1.benchmarks", "from app.services.benchmarks import orchestrator"),
     ],
 )
