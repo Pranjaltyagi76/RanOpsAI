@@ -11,3 +11,6 @@ SIM_VERSION_MAJOR = int(SIM_VERSION.removeprefix("sim-").split(".")[0])
 STAT_VERSION = "stat-1.0.0"
 IFOREST_VERSION = "iforest-1.0.0"
 GAP_VERSION = "gap-1.0.0"
+
+# Bump when the pipeline, the confidence formula, or a runbook changes.
+AGENT_DEMO_VERSION = "agent-demo-1.0.0"
