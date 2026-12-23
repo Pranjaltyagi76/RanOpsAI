@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.detections import router as detections_router
+from app.api.v1.incidents import router as incidents_router
 from app.api.v1.scenarios import router as scenarios_router
 from app.api.v1.simulations import router as simulations_router
 from app.api.v1.topologies import router as topologies_router
@@ -12,3 +13,4 @@ api_router.include_router(topologies_router)
 api_router.include_router(scenarios_router)
 api_router.include_router(simulations_router)
 api_router.include_router(detections_router)
+api_router.include_router(incidents_router)
