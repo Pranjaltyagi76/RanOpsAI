@@ -10,8 +10,16 @@ from typing import Any
 import numpy as np
 
 from app.core.enums import ComponentType, FaultSeverity
-from app.core.metrics import METRICS, METRICS_BY_COMPONENT_TYPE
-from app.services.faults.templates import NO_FAULT, RAMP_POINTS, TEMPLATES, Effect
+from app.core.metrics import METRICS, METRICS_BY_COMPONENT_TYPE, BadDirection
+from app.services.faults.templates import (
+    DRIFT_SIGMAS,
+    KPI_DRIFT,
+    NO_FAULT,
+    RAMP_POINTS,
+    TEMPLATES,
+    Effect,
+    Onset,
+)
 from app.services.simulation.generator import (
     FloatArray,
     SeriesKey,
@@ -65,18 +73,20 @@ def inject(normal: Telemetry, topology: SimTopology, fault: FaultConfig, seed: i
         parameters = _vary_harmlessly(telemetry, topology, fault, seed)
         return Injection(telemetry, parameters, GroundTruth(NO_FAULT, (), (), ()))
 
-    # Dictionary as an ordered set: the target first, then what lies below it.
+    effects = template.effects_at(fault.severity)
+    if fault.scenario_id == KPI_DRIFT:
+        effects = (_drift(topology, fault, seed),)
+
+    # Dictionary as an ordered set: the target first, then what lies around it.
     affected: dict[str, None] = {}
     symptoms = []
     applied = []
-    for effect in template.effects:
+    for effect in effects:
         amount = effect.amount(fault.severity)
-        keys = (
-            topology.below(fault.target_key, effect.below) if effect.below else [fault.target_key]
-        )
-        for key in keys:
+        for key in _places(effect, topology, fault.target_key):
             window = telemetry[key, effect.metric][fault.start : fault.end].astype(np.float64)
-            _replace(telemetry, (key, effect.metric), fault.start, _apply(effect, amount, window))
+            changed = _apply(effect, amount, window, template.onset)
+            _replace(telemetry, (key, effect.metric), fault.start, changed)
             affected[key] = None
             symptoms.append(
                 {"component_key": key, "metric": effect.metric, "direction": effect.direction}
@@ -92,22 +102,44 @@ def inject(normal: Telemetry, topology: SimTopology, fault: FaultConfig, seed: i
 
     return Injection(
         telemetry,
-        {"ramp_points": RAMP_POINTS, "effects": applied},
+        {"onset": template.onset, "effects": applied},
         GroundTruth(
             template.root_cause, tuple(affected), tuple(symptoms), template.expected_checks
         ),
     )
 
 
-def _apply(effect: Effect, amount: float, window: FloatArray) -> FloatArray:
-    onset = np.minimum(1, np.arange(1, len(window) + 1) / RAMP_POINTS)
+def _places(effect: Effect, topology: SimTopology, target: str) -> list[str]:
+    if effect.below:
+        return topology.below(target, effect.below)
+    if effect.above:
+        return topology.above(target, effect.above)
+    return topology.neighbour_cells(target) if effect.neighbours else [target]
+
+
+def _drift(topology: SimTopology, fault: FaultConfig, seed: int) -> Effect:
+    """One metric of the target, moving in its bad direction."""
+    random = rng(seed, topology.key, "fault")
+    target = topology.component(fault.target_key)
+    metric = str(random.choice(METRICS_BY_COMPONENT_TYPE[target.component_type]))
+    direction = METRICS[metric].bad_direction
+    down = random.random() < 0.5 if direction == BadDirection.BOTH else direction == "down"
+    sigma = scaled_profile(topology, target, metric).sigma * (-1 if down else 1)
+    return Effect(metric, "add", *(sigma * DRIFT_SIGMAS[severity] for severity in FaultSeverity))
+
+
+def _apply(effect: Effect, amount: float, window: FloatArray, onset: Onset) -> FloatArray:
+    length = {"ramp": RAMP_POINTS, "step": 1, "window": len(window)}[onset]
+    share = np.minimum(1, np.arange(1, len(window) + 1) / length)
     match effect.change:
         case "add":
-            return window + onset * amount
+            return window + share * amount
         case "scale":
-            return window * (1 + onset * (amount - 1))
+            return window * (1 + share * (amount - 1))
         case "level":
-            return window + onset * (amount - window.mean())
+            return window + share * (amount - window.mean())
+        case "missing":
+            return np.full(len(window), np.nan)
 
 
 def _vary_harmlessly(

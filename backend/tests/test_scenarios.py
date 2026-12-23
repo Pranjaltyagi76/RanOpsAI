@@ -1,6 +1,7 @@
 import json
 
 from app.services.faults.scenarios import SCENARIOS
+from app.services.faults.templates import TEMPLATES
 from app.services.topology.blueprints import BLUEPRINTS
 
 
@@ -9,6 +10,9 @@ def test_all_ten_scenarios_are_defined_once() -> None:
 
     assert len(ids) == len(set(ids)) == 10
     assert "normal_variation" in ids
+    assert set(TEMPLATES) == set(ids)
+    for scenario in SCENARIOS:
+        assert TEMPLATES[scenario.id].root_cause == scenario.fault_type
 
 
 def test_every_scenario_has_an_eligible_target_in_every_topology() -> None:

@@ -13,7 +13,6 @@ class ScenarioResponse(BaseModel):
     target_component_types: list[ComponentType]
     # Empty: any link type will do.
     target_link_types: list[LinkType]
-    available: bool
 
 
 class ScenarioListResponse(BaseModel):

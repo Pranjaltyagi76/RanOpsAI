@@ -40,7 +40,20 @@ ALL_FAULTS = [
     ("backhaul_degradation", "LINK-BH-01"),
     ("backhaul_degradation", "LINK-MH-02"),
     ("cell_congestion", "CELL-03"),
+    ("ru_failure", "RU-02"),
+    ("handover_failure_spike", "CELL-01"),
+    ("radio_interference", "CELL-04"),
+    ("traffic_surge", "UEG-02"),
+    ("du_saturation", "DU-02"),
+    ("cell_outage", "CELL-03"),
+    ("kpi_drift", "CELL-02"),
 ]
+
+
+def _shift(normal: Telemetry, result: Injection, key: tuple[str, str]) -> float:
+    """Mean change at full strength; infinite where nothing is reported any more."""
+    shift = float((result.telemetry[key][FULL] - normal[key][FULL]).mean())
+    return float("inf") if np.isnan(shift) else shift
 
 
 @pytest.mark.parametrize("severity", list(FaultSeverity))
@@ -55,8 +68,11 @@ def test_truth_lists_exactly_the_series_that_changed(
     assert set(result.truth.affected_components) == {component for component, _ in symptoms}
     assert result.truth.affected_components[0] == target
     for key, direction in symptoms.items():
-        shift = float((result.telemetry[key][FULL] - normal[key][FULL]).mean())
-        assert (shift > 0) == (direction == "up"), key
+        shift = _shift(normal, result, key)
+        if direction == "missing":
+            assert np.isnan(result.telemetry[key][START:END]).all(), key
+        else:
+            assert (shift > 0) == (direction == "up"), key
 
 
 @pytest.mark.parametrize(("scenario", "target"), [*ALL_FAULTS, ("normal_variation", "CELL-01")])
@@ -74,7 +90,7 @@ def test_only_the_fault_window_changes_and_the_input_is_kept(
         assert np.array_equal(values[:START], original[:START])
         assert np.array_equal(values[END:], original[END:])
         limits = METRICS[metric]
-        assert limits.minimum <= values.min() <= values.max() <= limits.maximum
+        assert limits.minimum <= np.nanmin(values) <= np.nanmax(values) <= limits.maximum
 
 
 def test_backhaul_degradation_reaches_every_ue_group_attenuated(normal: Telemetry) -> None:
@@ -117,15 +133,14 @@ def test_cell_congestion_fills_the_cell_and_slows_its_users(normal: Telemetry) -
     np.testing.assert_allclose(ratio(("UEG-03", "throughput_mbps")), 0.75, rtol=1e-4)
 
 
-@pytest.mark.parametrize(("scenario", "target"), ALL_FAULTS)
+@pytest.mark.parametrize(
+    ("scenario", "target"), [fault for fault in ALL_FAULTS if fault[0] != "cell_outage"]
+)
 def test_higher_severity_changes_every_symptom_more(
     normal: Telemetry, scenario: str, target: str
 ) -> None:
     shifts = [
-        {
-            key: abs(float((result.telemetry[key][FULL] - normal[key][FULL]).mean()))
-            for key in _changed(normal, result)
-        }
+        {key: abs(_shift(normal, result, key)) for key in _changed(normal, result)}
         for result in (_inject(normal, scenario, target, s) for s in FaultSeverity)
     ]
 
@@ -140,6 +155,42 @@ def test_onset_ramps_over_three_points(normal: Telemetry) -> None:
     shift = result.telemetry[key][START : START + 4] - normal[key][START : START + 4]
 
     np.testing.assert_allclose(shift, [80 / 3, 160 / 3, 80, 80], rtol=1e-3)
+
+
+def test_a_step_is_complete_at_once_and_a_drift_grows_until_the_end(normal: Telemetry) -> None:
+    outage = _inject(normal, "cell_outage", "CELL-01", HIGH)
+    assert not outage.telemetry["CELL-01", "availability"][START:END].any()
+
+    drift = _inject(normal, "kpi_drift", "LINK-BH-01", HIGH)
+    (key,) = _changed(normal, drift)
+    shift = np.abs(drift.telemetry[key].astype(float) - normal[key])[START:END]
+    sigma = scaled_profile(MEDIUM, MEDIUM.component(key[0]), key[1]).sigma
+    np.testing.assert_allclose(shift, np.linspace(1 / 60, 1, 60) * 12 * sigma, rtol=0.02)
+
+
+def test_a_failed_cell_sends_its_users_to_the_other_cells_of_its_du(normal: Telemetry) -> None:
+    result = _inject(normal, "cell_outage", "CELL-01", HIGH)
+
+    assert set(result.truth.affected_components) == {"CELL-01", "UEG-01", "CELL-02"}
+    assert not result.telemetry["UEG-01", "active_ues"][START:END].any()
+    key = ("CELL-02", "traffic_load_mbps")
+    np.testing.assert_allclose(result.telemetry[key][FULL] / normal[key][FULL], 1.2, rtol=1e-3)
+
+
+def test_a_traffic_surge_climbs_to_the_cell_and_the_du(normal: Telemetry) -> None:
+    result = _inject(normal, "traffic_surge", "UEG-02")
+
+    assert set(result.truth.affected_components) == {"UEG-02", "CELL-02", "DU-01"}
+    # Everybody is still served.
+    assert not {m for _, m in _changed(normal, result)} & {"throughput_mbps", "availability"}
+
+
+def test_a_dead_radio_unit_stops_reporting(normal: Telemetry) -> None:
+    result = _inject(normal, "ru_failure", "RU-01", HIGH)
+
+    assert set(result.truth.affected_components) == {"RU-01", "CELL-01", "UEG-01"}
+    assert np.isnan(result.telemetry["RU-01", "temperature_c"][START:END]).all()
+    assert not result.telemetry["CELL-01", "throughput_mbps"][START:END].any()
 
 
 def test_same_configuration_is_bit_identical(normal: Telemetry) -> None:
@@ -179,7 +230,7 @@ def test_normal_variation_is_short_or_small_and_has_nothing_to_find(normal: Tele
 
 
 def test_every_template_belongs_to_a_scenario_and_can_be_injected(normal: Telemetry) -> None:
-    assert set(TEMPLATES) == {"backhaul_degradation", "cell_congestion", "normal_variation"}
+    assert {scenario for scenario, _ in ALL_FAULTS} | {"normal_variation"} == set(TEMPLATES)
     for scenario_id, template in TEMPLATES.items():
         scenario = SCENARIOS_BY_ID[scenario_id]
         assert template.root_cause == scenario.fault_type

@@ -5,7 +5,7 @@ The result therefore does not depend on iteration order, on which other series e
 run length: a longer run starts with exactly the values of a shorter one.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from itertools import accumulate
 from zlib import crc32
@@ -63,10 +63,24 @@ class SimTopology:
     def below(self, key: str, component_type: ComponentType) -> list[str]:
         """Keys of the components of one type downstream of `key`."""
         downstream = self.graph.downstream(key)
+        return self._of_type(downstream, component_type)
+
+    def above(self, key: str, component_type: ComponentType) -> list[str]:
+        """Keys of the components of one type upstream of `key`."""
+        return self._of_type(self.graph.upstream(key), component_type)
+
+    def neighbour_cells(self, cell: str) -> list[str]:
+        """The other cells of the same DU."""
         return [
-            c.key
-            for c in self.components
-            if c.key in downstream and c.component_type == component_type
+            key
+            for du in self.above(cell, ComponentType.DU)
+            for key in self.below(du, ComponentType.CELL)
+            if key != cell
+        ]
+
+    def _of_type(self, keys: Collection[str], component_type: ComponentType) -> list[str]:
+        return [
+            c.key for c in self.components if c.key in keys and c.component_type == component_type
         ]
 
 

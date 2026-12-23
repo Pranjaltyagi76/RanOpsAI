@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.deps import DbSession
+from app.models.public import ScenarioDefinition
 from app.schemas.scenario import ScenarioListResponse, ScenarioResponse
 from app.services.simulation import scenarios
 
@@ -16,8 +17,7 @@ def list_scenarios(session: DbSession) -> ScenarioListResponse:
     )
 
 
-def _response(item: scenarios.ScenarioView) -> ScenarioResponse:
-    definition = item.definition
+def _response(definition: ScenarioDefinition) -> ScenarioResponse:
     return ScenarioResponse(
         id=definition.id,
         name=definition.name,
@@ -25,5 +25,4 @@ def _response(item: scenarios.ScenarioView) -> ScenarioResponse:
         severity_options=definition.severity_options,
         target_component_types=definition.target_requirements["component_types"],
         target_link_types=definition.target_requirements.get("link_types", []),
-        available=item.available,
     )

@@ -94,6 +94,7 @@ SCENARIOS: tuple[ScenarioDefinition, ...] = (
         fault_type="cell_outage",
         description="A cell goes off air and its users move to neighbouring cells.",
         target_types=(ComponentType.CELL,),
+        severity_options=(FaultSeverity.HIGH,),
     ),
     ScenarioDefinition(
         id="kpi_drift",
