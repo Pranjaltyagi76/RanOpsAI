@@ -6,13 +6,15 @@ import type { Page } from '@/types/api'
 import type { Detection } from '@/types/detection'
 import type { SimulationRun } from '@/types/simulation'
 
-export const detectionsQuery = (run: SimulationRun, componentId?: string) =>
+export const detectionsQuery = (
+  run: SimulationRun,
+  filter: { component_id?: string; incident_id?: string } = {},
+) =>
   queryOptions({
     // Results only change when detection runs again, which also changes `detected_at`.
-    queryKey: ['simulations', run.id, 'detections', run.detected_at, componentId ?? 'all'],
+    queryKey: ['simulations', run.id, 'detections', run.detected_at, filter],
     queryFn: ({ signal }) => {
-      const params = new URLSearchParams({ limit: '100' })
-      if (componentId) params.set('component_id', componentId)
+      const params = new URLSearchParams({ limit: '100', ...filter })
       return apiFetch<Page<Detection>>(`/api/v1/simulations/${run.id}/detections?${params}`, {
         signal,
       })

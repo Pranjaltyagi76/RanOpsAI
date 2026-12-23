@@ -17,6 +17,8 @@ export interface DetectionFeature {
 
 export interface Detection {
   id: string
+  incident_id: string | null
+  incident_display_id: string | null
   component_id: string
   component_key: string
   component_type: ComponentType

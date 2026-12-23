@@ -23,7 +23,7 @@ export const simulationQuery = (runId: string) =>
   queryOptions({
     queryKey: ['simulations', runId],
     queryFn: ({ signal }) => apiFetch<SimulationRun>(`/api/v1/simulations/${runId}`, { signal }),
-    refetchInterval: ({ state }) => 
+    refetchInterval: ({ state }) =>
       state.data && (isActive(state.data) || isDetecting(state.data)) ? POLL_MS : false,
   })
 

@@ -10,21 +10,11 @@ import {
 } from 'recharts'
 
 import { Card, CardContent } from '@/components/ui/card'
-import { formatNumber, formatSimTime } from '@/lib/format'
+import { formatNumber, formatSimTime, timeTicks } from '@/lib/format'
 import type { TelemetrySeries } from '@/types/simulation'
 import { NO_OVERLAYS, type Overlays, OVERLAY_STYLE } from './overlays'
 
 const AXIS_TICK = { fill: 'var(--muted-foreground)', fontSize: 11 }
-
-const MINUTE = 60_000
-
-/** Ticks on round clock times, about six per chart. */
-function timeTicks(start: number, end: number): number[] {
-  const minutes = (end - start) / MINUTE
-  const step = ([10, 30, 60, 120].find((size) => minutes / size <= 6.5) ?? 240) * MINUTE
-  const first = Math.ceil(start / step) * step
-  return Array.from({ length: Math.floor((end - first) / step) + 1 }, (_, i) => first + i * step)
-}
 
 function summarize(series: TelemetrySeries) {
   const values = series.points.flatMap(([, value]) => (value === null ? [] : [value]))

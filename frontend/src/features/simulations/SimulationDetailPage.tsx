@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { ErrorState } from '@/components/ErrorState'
+import { Fact } from '@/components/Fact'
 import { Loading } from '@/components/Loading'
 import { PageHeader } from '@/components/PageHeader'
 import { Card, CardContent } from '@/components/ui/card'
@@ -14,23 +14,16 @@ import type { SimulationRun } from '@/types/simulation'
 import { isActive, simulationQuery } from './queries'
 import { RunStatusBadge } from './RunStatusBadge'
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-medium">{children}</dd>
-    </div>
-  )
-}
-
 function RunFacts({ run }: { run: SimulationRun }) {
+  // Only after detection does the run say anything about the state of the network.
+  const state = run.detection_status === 'completed' ? `&run=${run.id}` : ''
   return (
     <Card className="py-5">
       <CardContent className="px-5">
         <dl className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
           <Fact label="Topology">
             <Link
-              to={`/topology?topology=${run.topology_key}`}
+              to={`/topology?topology=${run.topology_key}${state}`}
               className="underline-offset-4 hover:underline"
             >
               {run.topology_name}

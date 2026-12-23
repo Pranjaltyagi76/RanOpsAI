@@ -1,78 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { ScanSearch } from 'lucide-react'
-import { Link } from 'react-router'
 
 import { ErrorState } from '@/components/ErrorState'
 import { Loading } from '@/components/Loading'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { RunIncidents } from '@/features/incidents/RunIncidents'
 import { isDetecting } from '@/features/simulations/queries'
-import { formatSimTime } from '@/lib/format'
-import type { Detection, DetectorName } from '@/types/detection'
 import type { SimulationRun } from '@/types/simulation'
+import { DetectionTable } from './DetectionTable'
 import { detectionsQuery, useStartDetection } from './queries'
-import { SeverityBadge } from './SeverityBadge'
-
-const DETECTOR_LABEL: Record<DetectorName, string> = {
-  stat: 'Statistical',
-  iforest: 'Isolation Forest',
-  gap: 'Data gap',
-}
-
-const HEAD_CLASS = 'px-4 py-3 text-left font-medium whitespace-nowrap'
-const CELL_CLASS = 'px-4 py-2.5 align-top'
-
-function DetectionTable({ detections }: { detections: Detection[] }) {
-  return (
-    <Card className="max-h-96 overflow-auto py-0">
-      <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-card text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
-          <tr>
-            <th className={HEAD_CLASS}>Time</th>
-            <th className={HEAD_CLASS}>Severity</th>
-            <th className={HEAD_CLASS}>Component</th>
-            <th className={HEAD_CLASS}>Metric</th>
-            <th className={HEAD_CLASS}>Detector</th>
-            <th className={HEAD_CLASS}>What happened</th>
-          </tr>
-        </thead>
-        <tbody>
-          {detections.map((detection) => (
-            <tr key={detection.id} className="border-b last:border-0 hover:bg-accent/40">
-              <td className={`${CELL_CLASS} whitespace-nowrap tabular-nums`}>
-                {formatSimTime(detection.started_at)}–{formatSimTime(detection.ended_at)}
-              </td>
-              <td className={CELL_CLASS}>
-                <SeverityBadge severity={detection.severity} />
-              </td>
-              <td className={`${CELL_CLASS} whitespace-nowrap`}>
-                <Link
-                  to={{ search: `?component=${detection.component_key}` }}
-                  replace
-                  preventScrollReset
-                  className="font-medium underline-offset-4 hover:underline"
-                  aria-label={`Show charts of ${detection.component_key}`}
-                  onClick={() =>
-                    document.getElementById('telemetry')?.scrollIntoView({ behavior: 'smooth' })
-                  }
-                >
-                  {detection.component_key}
-                </Link>
-              </td>
-              <td className={`${CELL_CLASS} whitespace-nowrap`}>{detection.metric_label}</td>
-              <td className={`${CELL_CLASS} whitespace-nowrap`}>
-                {DETECTOR_LABEL[detection.detector]}
-              </td>
-              <td className={`${CELL_CLASS} min-w-72 text-muted-foreground`}>
-                {detection.explanation}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
-  )
-}
 
 function Results({ run }: { run: SimulationRun }) {
   const detections = useQuery(detectionsQuery(run))
@@ -90,12 +27,14 @@ function Results({ run }: { run: SimulationRun }) {
     )
   return (
     <>
+      <RunIncidents runId={run.id} />
+      <h3 className="pt-2 text-sm font-semibold">Detections</h3>
       <p className="text-sm text-muted-foreground">
         {total === 1 ? '1 detection' : `${total} detections`}
-        {items.length < total && `, showing the first ${items.length}`}. One fault usually causes
-        several. Pick a component to see it in the charts.
+        {items.length < total && `, showing the first ${items.length}`}. Pick a component to see
+        it in the charts.
       </p>
-      <DetectionTable detections={items} />
+      <DetectionTable detections={items} showIncident />
     </>
   )
 }

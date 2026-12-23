@@ -25,6 +25,10 @@ export const router = createBrowserRouter([
         lazy: page(() => import('@/features/simulations/SimulationDetailPage')),
       },
       { path: 'incidents', lazy: page(() => import('@/features/incidents/IncidentsPage')) },
+      {
+        path: 'incidents/:incidentId',
+        lazy: page(() => import('@/features/incidents/IncidentDetailPage')),
+      },
       { path: 'benchmarks', lazy: page(() => import('@/features/benchmarks/BenchmarksPage')) },
       { path: 'about', lazy: page(() => import('@/features/about/AboutPage')) },
       { path: '*', lazy: page(() => import('./NotFoundPage')) },

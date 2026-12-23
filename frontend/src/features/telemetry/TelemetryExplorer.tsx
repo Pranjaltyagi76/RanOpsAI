@@ -27,9 +27,11 @@ const HOUR = 3_600_000
 function RunTelemetry({
   run,
   components,
+  defaultComponentKey,
 }: {
   run: SimulationRun
   components: NetworkComponent[]
+  defaultComponentKey?: string
 }) {
   const [params, setParams] = useSearchParams()
   const hours = (run.points * run.interval_seconds) / 3600
@@ -37,14 +39,18 @@ function RunTelemetry({
   const [to, setTo] = useState(hours)
   const [asTable, setAsTable] = useState(false)
 
+  const wantedKey = params.get('component') ?? defaultComponentKey
   const component =
-    components.find((c) => c.component_key === params.get('component')) ??
+    components.find((c) => c.component_key === wantedKey) ??
     components.find((c) => c.component_type === 'cell') ??
     components[0]
   const metric = params.get('metric') ?? ''
 
   const detected = run.detection_status === 'completed'
-  const detections = useQuery({ ...detectionsQuery(run, component.id), enabled: detected })
+  const detections = useQuery({
+    ...detectionsQuery(run, { component_id: component.id }),
+    enabled: detected,
+  })
   const found = (detected && detections.data?.items) || []
 
   const telemetry = useQuery(
@@ -185,11 +191,25 @@ function RunTelemetry({
 }
 
 /** Charts for one completed run. The chosen component and metric are kept in the URL. */
-export function TelemetryExplorer({ run }: { run: SimulationRun }) {
+export function TelemetryExplorer({
+  run,
+  defaultComponentKey,
+}: {
+  run: SimulationRun
+  /** Shown until the user picks a component. */
+  defaultComponentKey?: string
+}) {
   const graph = useQuery(topologyGraphQuery(run.topology_id))
 
   if (graph.isPending) return <Loading label="Loading components…" />
   if (graph.isError)
     return <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />
-  return <RunTelemetry key={run.id} run={run} components={graph.data.nodes} />
+  return (
+    <RunTelemetry
+      key={run.id}
+      run={run}
+      components={graph.data.nodes}
+      defaultComponentKey={defaultComponentKey}
+    />
+  )
 }
