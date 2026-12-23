@@ -15,11 +15,17 @@ INCIDENTS = "/api/v1/incidents"
 
 
 def _detected(
-    client: TestClient, db: Session, jobs: HeldJobRunner, scenario_id: str, target: str
+    client: TestClient,
+    db: Session,
+    jobs: HeldJobRunner,
+    scenario_id: str,
+    target: str,
+    *,
+    seed: int = 10_001,
 ) -> str:
     """Id of a run whose detection has finished."""
     scenario = {"id": scenario_id, "target_component_id": _component_id(db, target)}
-    run = _start(client, db, seed=10_001, scenario=scenario)
+    run = _start(client, db, seed=seed, scenario=scenario)
     jobs.run_all()
     assert client.post(f"{URL}/{run['id']}/detect").status_code == 202
     jobs.run_all()

@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.core.enums import ComponentStatus, IncidentSeverity, IncidentStatus
 from app.core.errors import AppError, NotFoundError
-from app.models.public import DetectionResult, Incident, NetworkComponent, SimulationRun, Topology
+from app.models.public import (
+    DetectionResult,
+    Incident,
+    Investigation,
+    NetworkComponent,
+    SimulationRun,
+    Topology,
+)
 from app.services.detection.types import Detection
 from app.services.incidents import description
 from app.services.incidents.grouping import group_detections
@@ -44,6 +51,7 @@ class IncidentView:
     topology: Topology
     components: list[ComponentView]  # nearest to the core first
     detection_count: int
+    investigation: Investigation | None  # the latest one
 
 
 @dataclass(frozen=True)
@@ -228,15 +236,29 @@ def _select_views():
         .correlate(Incident)
         .scalar_subquery()
     )
+    latest_investigation = (
+        select(Investigation.id)
+        .where(Investigation.incident_id == Incident.id)
+        .order_by(Investigation.created_at.desc())
+        .limit(1)
+        .correlate(Incident)
+        .scalar_subquery()
+    )
     return (
-        select(Incident, SimulationRun, Topology, detection_count)
+        select(Incident, SimulationRun, Topology, detection_count, Investigation)
         .join(SimulationRun, SimulationRun.id == Incident.run_id)
         .join(Topology, Topology.id == SimulationRun.topology_id)
+        .outerjoin(Investigation, Investigation.id == latest_investigation)
     )
 
 
 def _view(
-    session: Session, incident: Incident, run: SimulationRun, topology: Topology, count: int
+    session: Session,
+    incident: Incident,
+    run: SimulationRun,
+    topology: Topology,
+    count: int,
+    investigation: Investigation | None,
 ) -> IncidentView:
     components = topology_service.get_topology(session, topology.id).components
     return IncidentView(
@@ -245,4 +267,5 @@ def _view(
         topology=topology,
         components=[components[uuid.UUID(id_)] for id_ in incident.component_ids],
         detection_count=count,
+        investigation=investigation,
     )

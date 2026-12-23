@@ -14,6 +14,7 @@ from app.schemas.incident import (
     IncidentDetailResponse,
     IncidentResponse,
     IncidentUpdateRequest,
+    InvestigationSummary,
 )
 from app.services.incidents import service
 
@@ -67,6 +68,12 @@ def _fields(view: service.IncidentView) -> dict:
         "ended_at": incident.ended_at,
         "component_keys": [c.component_key for c in view.components],
         "detection_count": view.detection_count,
+        "investigation": view.investigation
+        and InvestigationSummary(
+            headline=view.investigation.diagnosis["headline"],
+            confidence=view.investigation.confidence,
+            abstained=view.investigation.abstained,
+        ),
     }
 
 

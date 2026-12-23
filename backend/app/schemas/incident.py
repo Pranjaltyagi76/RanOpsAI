@@ -14,6 +14,12 @@ class IncidentUpdateRequest(BaseModel):
     status: IncidentStatus
 
 
+class InvestigationSummary(BaseModel):
+    headline: str
+    confidence: float  # evidence score, not a probability
+    abstained: bool
+
+
 class IncidentResponse(BaseModel):
     id: uuid.UUID
     display_id: str  # counts from INC-0001 within its run
@@ -31,6 +37,7 @@ class IncidentResponse(BaseModel):
     # Nearest to the core first.
     component_keys: list[str]
     detection_count: int
+    investigation: InvestigationSummary | None  # None: not investigated yet
 
 
 class AffectedComponentResponse(BaseModel):

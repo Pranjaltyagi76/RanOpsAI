@@ -1,15 +1,23 @@
 """Public responses must not reveal what was injected (context/architecture.md §3).
 
-Phase 6 adds the investigation context to this check.
+The same goes for what an investigation is given to work with.
 """
 
 import json
 
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, event, select, update
 from sqlalchemy.orm import Session
 
+from app.models.evaluation import RunFaultConfig, ScenarioGroundTruth
+from app.models.public import Incident, SimulationRun
 from app.services.faults.templates import TEMPLATES
+from app.services.investigation import context
+from app.services.investigation.graph import investigate
+from app.services.investigation.providers import DemoInvestigationProvider
+from app.services.runbooks.catalogue import runbooks
 from tests.conftest import HeldJobRunner
+from tests.test_incidents_api import _detected
 from tests.test_simulations_api import URL, _component_id, _start
 
 TARGETS = {
@@ -73,5 +81,49 @@ def test_no_public_response_declares_a_hidden_field(client: TestClient) -> None:
     schemas = client.get("/openapi.json").json()["components"]["schemas"]
 
     for name, schema in schemas.items():
-        if not name.endswith("Request"):
+        # Runbooks describe every known fault type and belong to no run.
+        if not name.endswith(("Request", "RunbookResponse")):
             assert not HIDDEN_FIELDS & set(schema.get("properties", {})), name
+
+
+def test_investigations_never_see_what_was_injected(
+    db_client: TestClient, db: Session, jobs: HeldJobRunner
+) -> None:
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement: str, *_rest) -> None:
+        statements.append(statement)
+
+    for scenario_id, target in TARGETS.items():
+        # The harmless variation raises a false alarm with this seed.
+        seed = 10_077 if scenario_id == "normal_variation" else 10_001
+        run_id = _detected(db_client, db, jobs, scenario_id, target, seed=seed)
+        incidents = db.scalars(select(Incident.id).where(Incident.run_id == run_id)).all()
+        assert incidents
+        for incident_id in incidents:
+            before = context.load(db, incident_id).model_dump_json()
+            truth = TEMPLATES[scenario_id]
+            assert truth.root_cause not in before and scenario_id not in before
+            assert not any(f'"{field}"' in before for field in HIDDEN_FIELDS)
+            assert "Scenario run" not in before
+
+            event.listen(db.get_bind(), "before_cursor_execute", record)
+            state = investigate(
+                lambda incident_id=incident_id: context.load(db, incident_id),
+                DemoInvestigationProvider(),
+                0.5,
+            )
+            event.remove(db.get_bind(), "before_cursor_execute", record)
+
+            # Runbooks name every fault type, but always the same ones: they cannot tell which.
+            assert all(r is runbooks()[r.fault_type] for r in state["retrieved"])
+
+            # The same incident of a run about which nothing true is stored gives the same result.
+            db.execute(delete(ScenarioGroundTruth))
+            db.execute(delete(RunFaultConfig))
+            db.execute(update(SimulationRun).values(label="Something else"))
+            assert context.load(db, incident_id).model_dump_json() == before
+
+    read = "\n".join(statements)
+    assert "telemetry_series" in read
+    assert "evaluation." not in read and "scenario" not in read and ".label" not in read
