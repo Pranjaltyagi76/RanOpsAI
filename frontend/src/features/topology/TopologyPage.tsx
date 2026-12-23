@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { ErrorState } from '@/components/ErrorState'
 import { Loading } from '@/components/Loading'
@@ -16,10 +16,29 @@ import { TopologyCanvas } from './TopologyCanvas'
 import { TopologyFilters } from './TopologyFilters'
 import { TopologyLegend } from './TopologyLegend'
 
+/** Says that the statuses belong to one simulation, and leads back to the plain topology. */
+function RunNote({ runId, onLeave }: { runId: string; onLeave: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-info/40 bg-info/10 px-4 py-2.5 text-sm">
+      <p>
+        Component status shows the unresolved incidents of{' '}
+        <Link to={`/simulations/${runId}`} className="font-medium underline underline-offset-4">
+          one simulation
+        </Link>
+        .
+      </p>
+      <Button size="sm" variant="outline" onClick={onLeave}>
+        Show without simulation
+      </Button>
+    </div>
+  )
+}
+
 function TopologyExplorer({ topology }: { topology: TopologySummary }) {
   const [params, setParams] = useSearchParams()
   const [filter, setFilter] = useState<TopologyFilter>(NO_FILTER)
-  const graph = useQuery(topologyGraphQuery(topology.id))
+  const runId = params.get('run') ?? undefined
+  const graph = useQuery(topologyGraphQuery(topology.id, runId))
 
   const matches = useCallback(
     (component: NetworkComponent) => matchesFilter(filter, component),
@@ -37,9 +56,21 @@ function TopologyExplorer({ topology }: { topology: TopologySummary }) {
       { replace: true },
     )
 
+  const runNote = runId && (
+    <RunNote
+      runId={runId}
+      onLeave={() => setParams({ topology: topology.key }, { replace: true })}
+    />
+  )
+
   if (graph.isPending) return <Loading label="Loading topology…" />
   if (graph.isError)
-    return <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />
+    return (
+      <div className="space-y-4">
+        {runNote}
+        <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />
+      </div>
+    )
 
   const selectedKey = params.get('component')
   const selected = graph.data.nodes.find((node) => node.component_key === selectedKey) ?? null
@@ -47,6 +78,7 @@ function TopologyExplorer({ topology }: { topology: TopologySummary }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{topology.description}</p>
+      {runNote}
       <TopologyFilters components={graph.data.nodes} filter={filter} onChange={setFilter} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card className="h-[70vh] min-h-105 overflow-hidden py-0">

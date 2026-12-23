@@ -65,7 +65,8 @@ export function TopologyLegend() {
           ))}
         </ul>
         <p className="mt-2 text-muted-foreground">
-          Every component is normal until incident detection ships in Phase 5.
+          Comes from the unresolved incidents of one simulation. Without a simulation every
+          component is normal.
         </p>
       </section>
     </div>

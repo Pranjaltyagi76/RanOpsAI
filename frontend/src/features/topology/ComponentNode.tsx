@@ -26,9 +26,10 @@ export function ComponentNode({ data: { component, active, dimmed } }: NodeProps
         aria-label={`${component.component_key}, ${link?.label ?? label}, ${status.label}`}
         style={link ? { borderColor: link.color } : undefined}
         className={cn(
-          'flex size-full cursor-pointer items-center gap-2 border bg-card px-3 text-left shadow-sm transition-opacity outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary',
+          'flex size-full cursor-pointer items-center gap-2 border px-3 text-left shadow-sm transition-opacity outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary',
           link ? 'rounded-full' : 'rounded-lg',
-          active && 'bg-accent ring-2 ring-primary',
+          status.node,
+          active && 'ring-2 ring-primary',
           dimmed && 'opacity-25',
         )}
       >

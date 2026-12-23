@@ -42,10 +42,21 @@ export const LINK_STYLE: Record<LinkType, LinkStyle> = {
   fronthaul: { label: 'Fronthaul', description: 'DU ↔ RU (7.2x)', color: '#fbbf24', dash: '2 4' },
 }
 
-export const STATUS_STYLE: Record<ComponentStatus, { label: string; dot: string }> = {
-  normal: { label: 'Normal', dot: 'bg-success' },
-  degraded: { label: 'Degraded', dot: 'bg-warning' },
-  critical: { label: 'Critical', dot: 'bg-destructive' },
+export const STATUS_STYLE: Record<
+  ComponentStatus,
+  { label: string; dot: string; /** Background of the node in the graph. */ node: string }
+> = {
+  normal: { label: 'Normal', dot: 'bg-success', node: 'bg-card' },
+  degraded: {
+    label: 'Degraded',
+    dot: 'bg-warning',
+    node: 'bg-[color-mix(in_oklab,var(--warning)_22%,var(--card))]',
+  },
+  critical: {
+    label: 'Critical',
+    dot: 'bg-destructive',
+    node: 'bg-[color-mix(in_oklab,var(--destructive)_30%,var(--card))]',
+  },
 }
 
 export const COMPONENT_TYPES = Object.keys(TYPE_STYLE) as ComponentType[]

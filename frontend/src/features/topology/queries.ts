@@ -13,12 +13,17 @@ export const topologiesQuery = queryOptions({
   staleTime,
 })
 
-export const topologyGraphQuery = (topologyId: string) =>
+/** With a run, components carry the status they have in that run; otherwise all are normal. */
+export const topologyGraphQuery = (topologyId: string, runId?: string) =>
   queryOptions({
-    queryKey: ['topologies', topologyId, 'graph'],
+    queryKey: ['topologies', topologyId, 'graph', runId ?? null],
     queryFn: ({ signal }) =>
-      apiFetch<TopologyGraph>(`/api/v1/topologies/${topologyId}/graph`, { signal }),
-    staleTime,
+      apiFetch<TopologyGraph>(
+        `/api/v1/topologies/${topologyId}/graph${runId ? `?run_id=${runId}` : ''}`,
+        { signal },
+      ),
+    // The status changes when somebody works on the run's incidents.
+    staleTime: runId ? 0 : staleTime,
   })
 
 export const componentQuery = (componentId: string) =>
