@@ -17,7 +17,7 @@
 | 1 | Data model + topology | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 2 | Telemetry simulator | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 3 | Fault injection (slice: 3 scenarios) | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
-| 4 | Detection | ⏳ | | | |
+| 4 | Detection | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 5 | Incidents | ⏳ | | | |
 | 6 | Investigation (deterministic) | ⏳ | | | |
 | 7 | Evaluation + benchmarks (slice complete) | ⏳ | | | |
@@ -168,14 +168,29 @@ Remaining issues:   The seven other scenarios are listed but cannot be simulated
 ## Phase 4 — Detection
 
 Tasks
-- [ ] `stat` detector (robust z, polarity, persistence) · `gap` detector · `iforest` (per type, training seeds 1000–1019, in-memory cache).
-- [ ] Alert grouping (union-find, G=5, ≤2 hops).
-- [ ] Detection matching + metrics (system_design §5.5).
-- [ ] `GET /detectors`, `POST /simulations/{id}/detect`, `GET /simulations/{id}/detections`.
-- [ ] Chart overlays: anomaly markers, gap markers, threshold band.
+- [x] `stat` detector (robust z, polarity, persistence) · `gap` detector · `iforest` (per type, training seeds 1000–1019, in-memory cache).
+- [x] Alert grouping (union-find, G=5, ≤2 hops).
+- [x] Detection matching + metrics (system_design §5.5).
+- [x] `GET /detectors`, `POST /simulations/{id}/detect`, `GET /simulations/{id}/detections`.
+- [x] Chart overlays: anomaly markers, gap markers, threshold band.
 
 Tests: zero variance · missing values · persistence suppresses 1–2 point spikes · gap detection · iforest determinism · grouping merges related detections.
 Acceptance: fault scenarios produce detectable anomalies; normal controls give measurable FP rate. Record first numbers in [`benchmark.md`](benchmark.md) only after a documented run.
+
+Phase report (2026-12-23):
+
+```text
+Changed files:      three detectors, grouping, matching + metrics, slice-v1 cases, detection job
+                    and API, migration 0003, detection panel, chart overlays
+Commands run:       ruff, pytest, alembic up/down/check, measure_detection, oxlint, tsc,
+                    vite build, browser check (desktop + mobile)
+Results:            179 tests pass on PostgreSQL 16; first numbers are in benchmark.md
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   Groups are computed but not stored or shown until Phase 5.
+                    No scenario drops telemetry before Phase 8; gap markers were checked with a
+                    run whose points were blanked by hand.
+                    First training must be timed on Render (4.8 s locally, budget 15 s).
+```
 
 ---
 

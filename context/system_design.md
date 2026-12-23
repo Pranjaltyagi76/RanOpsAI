@@ -238,6 +238,8 @@ anomaly       = breach on P = 3 consecutive points → one detection spanning th
 - Zero variance handled by `ε`.
 - One detection per contiguous breach run; `observed_value` = most extreme value, `baseline` = median at breach start, `score` = max |z|.
 - Severity: |z| < 6 low, < 10 medium, ≥ 10 high; availability drop below 50 % ⇒ critical.
+- `k` (2–20) and `P` (1–30) can be set per detection request.
+- Known limit: the baseline adapts. Once a changed level fills half of the window (30 points) it becomes the new normal, so the detection of a longer fault ends there although the fault goes on. `iforest` has a fixed baseline and covers the rest.
 
 ### 5.2 Isolation Forest — `iforest`
 
@@ -248,6 +250,8 @@ anomaly       = breach on P = 3 consecutive points → one detection spanning th
 - Detection `metric` = `"multivariate"`; evidence lists the top-3 features by |standardized deviation|.
 - Model is trained lazily on first use, cached in process memory, and identified by a hash of (version, config, training seeds). Never written to disk.
 - Rows with any missing feature are skipped.
+- Severity uses the limits of §5.1 on the largest feature deviation. The score is not a fault probability.
+- `detector_config` of the run stores the version, settings, model id, and a hash of the training data.
 
 ### 5.3 Data-gap detector — `gap`
 
@@ -256,7 +260,7 @@ anomaly       = breach on P = 3 consecutive points → one detection spanning th
 ### 5.4 Alert grouping
 
 1. Sort detections by `window_start`.
-2. Two detections are related if their windows are within **G = 5 points** of each other **and** their components are within **2 hops** in the undirected topology graph (same component counts as 0 hops).
+2. Two detections are related if their windows are within **G = 5 points** of each other **and** their components are within **2 hops** in the undirected topology graph (same component counts as 0 hops) **or one depends on the other** (a directed path connects them). Without the second part a transport fault splits into several incidents, because the users it hurts are more than 2 hops away.
 3. Connected components of the "related" graph (union-find) become incidents.
 4. Incident window = min start … max end; severity = max detection severity; `component_ids` = union.
 5. Title = `"<dominant metric label> anomaly on <most upstream component> + N related components"`.
@@ -388,7 +392,7 @@ See project spec §12 for the full table list. Key column types:
 
 | Table | Notable columns |
 |---|---|
-| `simulation_runs` | `id UUID PK`, `status TEXT CHECK IN (queued,running,completed,failed)`, `stage TEXT`, `random_seed BIGINT`, `is_mystery BOOL`, `is_showcase BOOL`, `expires_at TIMESTAMPTZ NULL` |
+| `simulation_runs` | `id UUID PK`, `status TEXT CHECK IN (queued,running,completed,failed)`, `stage TEXT`, `random_seed BIGINT`, `is_mystery BOOL`, `is_showcase BOOL`, `expires_at TIMESTAMPTZ NULL`, `detection_status TEXT NULL` (same values as `status`; `NULL` = never started), `detected_at TIMESTAMPTZ NULL`, `detector_config JSONB NULL` |
 | `telemetry_series` | `values REAL[] NOT NULL`, `start_at TIMESTAMPTZ`, `interval_seconds INT`, `UNIQUE(run_id, component_id, metric_name)` |
 | `detection_results` | `window_start/window_end INT` (point indices) + derived timestamps in API |
 | `investigations` | `diagnosis JSONB`, `UNIQUE(incident_id, agent_version, provider)` (enables caching) |
@@ -412,6 +416,10 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - Its optional `scenario` object is write-only: `id`, `target_component_id`, `severity` (default `medium`), `duration_points` (10–180, default 60). Errors: `scenario_not_found`, `component_not_found` (404); `scenario_not_available`, `target_not_eligible`, `fault_window_too_long` (422).
 - `GET /scenarios` returns `{ "items": [...] }` without paging: the public part of all ten scenarios, plus `available` (whether it can be simulated yet).
 - Telemetry requires `component_id` and returns `{ "run_id", "component_key", …, "series": [ … ] }`: one item in the shape above per metric (plus `label` and `unit`), or a single one with `metric=`. `from` and `to` are inclusive. A run that is not completed returns 409 `run_not_completed`.
+- `GET /detectors` lists the detectors with version and settings.
+- `POST /simulations/{id}/detect` takes optional `threshold` and `persistence` for `stat`; running it again replaces the results. It returns the run status, where `status` stays `completed` and `detection_status` is `queued`. Errors (409): `run_not_completed`, `detection_in_progress`.
+- `GET /simulations/{id}/detections` is paged, ordered by time, and filters by `component_id` and `detector`. Before detection has completed it returns 409 `detection_not_completed`.
+- Telemetry with `include_bounds=true` adds `bounds`: the lowest and highest value `stat` accepts per point (`null` for a side it does not watch).
 - Rate limits return 429 `rate_limited`; a full demo returns 503 `run_capacity_reached`.
 - Hidden fields are never part of public response schemas (separate Pydantic models; no `exclude` tricks).
 
@@ -421,6 +429,7 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 
 - `JobRunner` with one worker thread (`ThreadPoolExecutor(max_workers=1)`): jobs run one at a time in submission order, and the event loop keeps serving requests.
 - States: `queued → running → completed | failed`; `stage` for UI progress (`simulating`, `detecting`, `grouping`, `investigating`, `evaluating`).
+- Detection has its own state (`detection_status`), so a failed or interrupted detection leaves the completed run and its telemetry usable and can be started again.
 - Startup: `running`/`queued` → `failed` ("interrupted by server restart"); delete expired visitor runs.
 
 ---

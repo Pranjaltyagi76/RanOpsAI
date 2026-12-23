@@ -76,6 +76,8 @@ The core architectural idea: split the backend into the part that **knows the tr
 
 - `services/evaluation/writer.py` is a **write-only** port: `record_run_fault`, `record_ground_truth`, and `record_scenario` (used by the seed script). It exposes no read functions.
 - `faults` builds on the generator's types and random streams (`services/simulation/generator.py`); the generator never imports `faults`.
+- Of `simulation`, observer services may import only `telemetry` (stored series) and `generator` (fault-free training data), never the run lifecycle.
+- Detection matching needs the truth, so it lives in `evaluation`, not in `detection`.
 - The scenario library is served by `services/simulation/scenarios.py`, so its router does not need `faults`.
 - `services/evaluation/repository.py` is the only code that reads the `evaluation` schema.
 - `tests/architecture/test_import_boundaries.py` parses imports (AST) and enforces this table.
@@ -114,16 +116,17 @@ backend/app/
     ├── topology/              # seeded blueprints, graph traversal, cached reads
     ├── simulation/            # normal generator, run lifecycle, telemetry repository
     ├── faults/                # scenarios (public part), templates (hidden part), injector
-    ├── detection/             # stat, iforest, gap, matching
+    ├── detection/             # stat, iforest, gap, engine (all three in memory), job + results
     ├── incidents/             # grouping, titles, incident repository
     ├── investigation/         # context builder, providers, LangGraph graph
     ├── runbooks/              # catalogue loader, keyword retrieval
-    ├── evaluation/            # writer (port), repository, scorers
+    ├── evaluation/            # writer (port), repository, detection matching + metrics, scorers
     ├── benchmarks/            # suites, orchestrator, comparison
     ├── reports/               # HTML rendering (Jinja2 templates + print CSS)
     └── jobs/                  # JobRunner, startup recovery, cleanup
 
 backend/scripts/seed.py        # idempotent upsert of blueprints and scenario definitions (public + hidden part)
+backend/scripts/measure_detection.py   # detection quality on the slice-v1 cases, in memory
 ```
 
 ---
@@ -234,7 +237,7 @@ Conventions:
 |---|---|---|---|
 | topologies, network_components, topology_edges | topology | seed script | all |
 | scenario_definitions | faults (public part) | seed script | all |
-| simulation_runs | simulation | simulation, jobs | all (label not readable by investigation) |
+| simulation_runs | simulation | simulation, jobs, detection (its own state columns) | all (label not readable by investigation) |
 | telemetry_series | simulation | simulation | detection, investigation, api |
 | detection_results | detection | detection | incidents, investigation, api |
 | incidents | incidents | incidents | investigation, api |

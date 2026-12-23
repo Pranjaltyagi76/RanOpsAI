@@ -91,11 +91,11 @@ Keep in sync with `backend/app/core/versions.py`.
 | Component | Current version | Changed in | Change summary |
 |---|---|---|---|
 | Simulator | `sim-1.0.0` | Phase 2 | First version: fault-free telemetry |
-| Statistical detector | `stat-1.0.0` (planned) | — | — |
-| Isolation Forest | `iforest-1.0.0` (planned) | — | — |
-| Data-gap detector | `gap-1.0.0` (planned) | — | — |
+| Statistical detector | `stat-1.0.0` | Phase 4 | First version |
+| Isolation Forest | `iforest-1.0.0` | Phase 4 | First version, model id `f36d70f5da73e418` |
+| Data-gap detector | `gap-1.0.0` | Phase 4 | First version |
 | Agent (demo) | `agent-demo-1.0.0` (planned) | — | — |
-| Suites | `slice-v1`, `full-v1` (planned) | — | — |
+| Suites | `slice-v1`; `full-v1` (planned) | Phase 4 | Cases of `slice-v1` defined in code |
 
 ---
 
@@ -103,7 +103,7 @@ Keep in sync with `backend/app/core/versions.py`.
 
 | Date | Benchmark ID | Suite | Sim | Detectors | Agent | Commit | Top-1 | Top-3 | Det. recall | Det. precision | FP rate /100 sh | Median delay (pts) | Evidence P / R | Policy | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | No benchmark runs yet (pre-Phase 0) |
+| 2026-12-23 | — (local script) | `slice-v1` | `sim-1.0.0` | `stat-1.0.0`, `iforest-1.0.0`, `gap-1.0.0` | — | d0f061d | — | — | 1.000 | 0.973 | 0.043 | 0 | — | — | Detection only, `python -m scripts.measure_detection`; precision over all detections (178 TP, 5 FP); see §8 for the split |
 
 ---
 
@@ -111,4 +111,26 @@ Keep in sync with `backend/app/core/versions.py`.
 
 Use this section for documented tuning experiments (e.g., changing `k` from 4.0 to 3.5). Each note: hypothesis → change → suite → before/after (from the results log) → decision → version bump.
 
-_None yet._
+### 2026-12-23 — First detection numbers (`slice-v1`, commit d0f061d)
+
+Per detector, all 30 cases (20 fault runs, 10 `normal_variation` runs):
+
+| Detector | TP | FP | Precision | Recall | F1 | FP rate /100 sh | Detections per run |
+|---|---|---|---|---|---|---|---|
+| all | 178 | 5 | 0.973 | 1.000 | 0.986 | 0.043 | 6.1 |
+| `stat` | 110 | 2 | 0.982 | 1.000 | 0.991 | 0.022 | 3.7 |
+| `iforest` | 68 | 3 | 0.958 | 0.900 | 0.928 | 0.022 | 2.4 |
+| `gap` | 0 | 0 | — | 0.000 | — | 0.000 | 0.0 |
+
+- `gap` finds nothing because no scenario of this suite drops telemetry; that comes with `telemetry_loss` in Phase 8.
+- `iforest` misses 2 of 10 congestion runs; `stat` finds all of them.
+- The false positive rate rests on two alarms in ten runs, so it is a rough value.
+- The scores are high because injected faults start abruptly and stand out clearly from synthetic noise. They say nothing about real networks.
+- Same cases with seeds 101–105 (`--first-seed 101`): precision 0.993, recall 1.000, no false alarm on normal runs. `iforest` alone misses 4 of 10 congestion runs there.
+
+### 2026-12-23 — Grouping: hops only, or also dependency
+
+- Hypothesis: a backhaul fault splits into several groups, because the affected UE groups are more than 2 hops from the link.
+- Change: components are also related when one depends on the other (system_design §5.4).
+- Checked on seeds 101–105, because the rule was chosen while looking at seeds 1–5. Mean groups per run: backhaul 3.2 → 1.0, congestion 1.2 → 1.2, normal 0 → 0. The old rule was measured with a temporary script that is not in the repo.
+- Decision: adopted before the first release, so no version bump.

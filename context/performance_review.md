@@ -105,5 +105,11 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-12-22 | 2 | f3e65ea | local-windows | PB-11 | 16 KB gzip for 7 series × 360 points | ✅ | |
 | 2026-12-22 | 2 | f3e65ea | local PostgreSQL 16 | PB-12 | 0.16 MB row data per default `demo-medium` run (~0.2 MB with indexes) | ✅ | 99 series |
 | 2026-12-22 | 2 | f3e65ea | local build | PB-15 | 113 KB gzip main chunk; charts 114 KB, loaded on demand | ✅ | |
+| 2026-12-23 | 4 | d0f061d | local-windows (no Docker) | PB-02 | 216 MB peak working set after training and several detections | ✅ | Simulate and detect only; the later workflow steps do not exist yet. Indicative only |
+| 2026-12-23 | 4 | d0f061d | local-windows, local PostgreSQL 16 | PB-06 | 0.27–0.30 s, default `demo-medium` run, model already trained | — | Not the free instance; measure on Render |
+| 2026-12-23 | 4 | d0f061d | local-windows, local PostgreSQL 16 | PB-07 | 4.8 s training; 11.3 s for the whole first detection, including loading scikit-learn | — | A slower CPU may exceed the 15 s budget; measure on Render |
+| 2026-12-23 | 4 | d0f061d | local-windows, local PostgreSQL 16 | PB-10 | detections p95 10 ms; telemetry with normal range p95 32 ms (40 warm requests each) | ✅ | `X-Process-Time` |
+| 2026-12-23 | 4 | d0f061d | local PostgreSQL 16 | PB-12 | 0.16 MB row data per run; 17 detections add 8 KB | ✅ | Without indexes |
+| 2026-12-23 | 4 | d0f061d | local build | PB-15 | 113 KB gzip main chunk; charts 117 KB, loaded on demand | ✅ |  |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.
