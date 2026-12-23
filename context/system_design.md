@@ -543,6 +543,8 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - `GET /ai` returns `{ "enabled", "provider", "model", "daily_cap", "remaining_today" }`.
 - `GET /runbooks` returns `{ "items": [...] }` with the newest version per fault type; `GET /runbooks/{id}` one of them, or 404 `runbook_not_found`.
 - `GET /topologies/{id}/graph` and `GET /components/{id}` take an optional `run_id` for the status of components in that run; a run of another topology returns 422 `run_topology_mismatch`.
+- `GET /dashboard` returns `{ "simulations", "unresolved_incidents", "anomalies", "network", "latest_runs", "severe_incidents" }`. `network` holds the averages over the newest completed run (availability of all components; latency and packet loss of the user groups), or `null`. The lists hold at most five items; severe means `high` or `critical` and not resolved.
+- `GET /reports/incidents/{id}` and `GET /reports/benchmarks/{id}` answer with an HTML page, also for errors (404, 409 `benchmark_not_completed`). What was injected appears only once the run has been evaluated. The pages load nothing from elsewhere, and their content security policy allows only the script of the print button.
 - Rate limits return 429 `rate_limited`; a full demo returns 503 `run_capacity_reached`.
 - Hidden fields are never part of public response schemas (separate Pydantic models; no `exclude` tricks).
 

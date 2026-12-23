@@ -30,10 +30,32 @@ RANOps AI simulates a small 5G / Open RAN network, breaks it on purpose, and che
 7. **Evaluate** the diagnosis against hidden ground truth that the investigator never sees.
 8. **Benchmark** detector and agent versions on fixed, seeded scenario suites and flag regressions.
 
+## Screenshots
+
+All data shown is synthetic, from a local run with seed 10007.
+
+![Dashboard: key numbers, severe incidents, and the latest simulations](docs/screenshots/dashboard.png)
+
+**An investigated incident**: the evidence, every explanation that was tested, and what to check next.
+
+![Incident page with diagnosis, evidence table, tested explanations, and timeline](docs/screenshots/incident.png)
+
+<details>
+<summary>Telemetry, benchmark, and printable report</summary>
+
+![Telemetry of a backhaul link with the anomaly highlighted](docs/screenshots/telemetry.png)
+
+![Results of the full-v1 benchmark by scenario](docs/screenshots/benchmark.png)
+
+![Printable incident report](docs/screenshots/report.png)
+
+</details>
+
 ## Highlights
 
 - **Evaluation integrity by design** — ground truth and fault configuration live in a separate `evaluation` schema; import-boundary and leak tests fail the build if inference code can reach them.
 - **Fully deterministic** — every run, detector, and benchmark is reproducible from its versions and seed.
+- **Printable reports** — every incident and benchmark has a self-contained HTML report with its configuration, versions, and limitations.
 - **Works without an AI key** — a deterministic investigator is the default; an optional free-tier LLM can be enabled.
 - **Zero-cost deployment** — Vercel + Render + Neon + GitHub Actions, engineered to fit free-tier memory, storage, and compute limits.
 
@@ -52,7 +74,7 @@ RANOps AI simulates a small 5G / Open RAN network, breaks it on purpose, and che
 | 6 | Investigation (deterministic) | 🔄 Built and tested locally — cloud deploy pending |
 | 7 | Evaluation + benchmarks | 🔄 Built and tested locally — cloud deploy pending |
 | 8 | All 10 scenarios, Mystery mode, optional AI | 🔄 Built and tested locally (AI not yet with a real key) — cloud deploy pending |
-| 9 | Reports + polish | ⏳ |
+| 9 | Reports + polish | 🔄 Built and tested locally — cloud deploy pending |
 | 10 | Testing + hardening | ⏳ |
 | 11 | Public release | ⏳ |
 
@@ -96,6 +118,7 @@ Details: [`context/architecture.md`](context/architecture.md) and [`context/syst
 │   ├── deployment.md
 │   ├── performance_review.md
 │   └── benchmark.md
+├── docs/screenshots/         # Pictures for this README
 ├── frontend/                 # React + Vite app            (Phase 0)
 └── backend/                  # FastAPI service             (Phase 0)
 ```

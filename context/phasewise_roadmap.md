@@ -22,7 +22,7 @@
 | 6 | Investigation (deterministic) | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 7 | Evaluation + benchmarks (slice complete) | 🔄 In progress | 2026-12-23 | | Built and verified locally; the public run of the slice waits for Phase 0 deployment |
 | 8 | Remaining scenarios + Mystery + optional AI | 🔄 In progress | 2026-12-23 | | Built and verified locally, the AI with a stand-in only; the public run waits for Phase 0 deployment |
-| 9 | Reports + polish | ⏳ | | | |
+| 9 | Reports + polish | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 10 | Testing + hardening | ⏳ | | | |
 | 11 | Final public release | ⏳ | | | |
 
@@ -317,8 +317,34 @@ Remaining issues:   No AI key was available: the request format was checked agai
 
 ## Phase 9 — Reports and polish
 
-Tasks: Jinja2 HTML reports (incident, benchmark) + print CSS · loading/empty/error/success/cold-start states everywhere · responsive layout · dashboard metrics · README screenshots.
+Tasks
+- [x] Jinja2 HTML reports (incident, benchmark) with print CSS.
+- [x] Loading, empty, error, success, and cold-start states on every page · error page for crashes.
+- [x] Responsive layout, from phones (360 px) up · dashboard metrics · README screenshots.
+- [ ] Feature the showcase run on the dashboard (it is seeded in Phase 11).
+- [ ] Redeploy.
+
+Tests: report content before and after the evaluation · no hint of the fault before it · escaping and content policy · dashboard numbers match the lists.
 Acceptance: core workflows usable without developer help.
+
+Phase report (2026-12-23):
+
+```text
+Changed files:      dashboard and reports services with their endpoints, templates, dashboard page,
+                    phone menu, shared empty / loading / error components, report buttons,
+                    success message after a status change, README screenshots
+Commands run:       ruff, pytest, oxlint, tsc, vite build, browser check at 360, 375, 768, and
+                    1280 px, with the backend off, an empty database, a wrong address, and a page
+                    that crashes; both reports printed to PDF
+Results:            380 tests pass on PostgreSQL 16; no page is wider than the screen; response
+                    and loading times are in performance_review.md
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   Nobody but the developer has tried the app yet, so the acceptance criterion is
+                    still open.
+                    There is no separate reports page: reports open from the incident or benchmark.
+                    The dashboard is the landing page and reads the database, so every visit wakes
+                    Neon. It loads once per visit and does not poll.
+```
 
 ---
 

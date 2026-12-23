@@ -73,7 +73,7 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | CPU-bound job blocks the event loop | Run in a worker thread; single job slot |
 | Large telemetry payloads | Server-side downsampling + GZip |
 | DB growth | Series arrays, no benchmark telemetry, TTL cleanup, `MAX_VISITOR_RUNS` |
-| Neon never sleeping | `/health` without DB; frontend polls only while a job is active |
+| Neon never sleeping | `/health` without DB; frontend polls only while a job is active; the dashboard loads once per visit |
 | Frontend bundle bloat (React Flow, Recharts) | Route-level `lazy()` code splitting |
 
 ---
@@ -129,5 +129,9 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-12-23 | 8 | c2911e6 | local-windows, local PostgreSQL 16 | PB-08 | 44–76 ms (8 investigations with ten runbooks); 1.4 s for the first one, which loads LangGraph | ✅ | AI answers not measured: no key |
 | 2026-12-23 | 8 | c2911e6 | local-windows (no Docker) | PB-02 | 239 MB peak working set after simulating, detecting, investigating, and one `full-v1` benchmark | ✅ | Without AI requests. Indicative only |
 | 2026-12-23 | 8 | c2911e6 | local build | PB-15 | 113 KB gzip main chunk | ✅ |  |
+| 2026-12-23 | 9 | a206963 | local-windows, local PostgreSQL 16 | PB-10 | dashboard p95 23 ms, incident report p95 33 ms, benchmark report p95 13 ms (40 warm requests each) | ✅ | `X-Process-Time`; the first report after a start took 141 ms, which loads Jinja2 |
+| 2026-12-23 | 9 | a206963 | local-windows (no Docker) | PB-01 | 121 MB working set after serving the dashboard and reports (115 MB before) | ✅ | Without simulations or detection. Indicative only |
+| 2026-12-23 | 9 | a206963 | local build | PB-15 | 115 KB gzip main chunk | ✅ |  |
+| 2026-12-23 | 9 | a206963 | local production build, headless Chrome 1280 × 900 | PB-16 | dashboard 220–284 ms, incident detail 352–364 ms (5 loads each, empty cache) | ✅ | No network distance; measure again on Vercel |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.

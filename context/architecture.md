@@ -71,6 +71,8 @@ The core architectural idea: split the backend into the part that **knows the tr
 | evaluation | ✅ (catalogue) | ✅ | ✅ | ✅ | read results only |
 | benchmarks | ✅ | ✅ | ✅ | ❌ | ✅ (passes telemetry only) |
 | observer services | ❌ | ❌ | ❌ | ❌ | ✅ |
+| dashboard | ❌ | ❌ | ❌ | ❌ | ✅ |
+| reports | ❌ | ❌ | `service` only | ❌ | ✅, and `benchmarks.service`, `benchmarks.comparison` |
 | api (public routers) | ❌ | ❌ | ❌ | ❌ | ✅ |
 | api/evaluation router | ❌ | ❌ | `service` only | ❌ | — |
 | api/benchmarks router | ❌ | ❌ | ❌ | ❌ | detector settings; `benchmarks.service` only |
@@ -123,7 +125,8 @@ backend/app/
     ├── runbooks/              # catalog/*.md, validation, keyword retrieval, seeded copies
     ├── evaluation/            # writer (port), repository, detection matching, scoring, summaries, storage
     ├── benchmarks/            # suites, orchestrator (one case in memory), job + storage, comparison
-    ├── reports/               # HTML rendering (Jinja2 templates + print CSS)
+    ├── dashboard/             # key numbers and short lists for the landing page
+    ├── reports/               # HTML reports: collected data, SVG charts, Jinja2 templates + print CSS
     └── jobs/                  # JobRunner, startup recovery, cleanup
 
 backend/scripts/seed.py        # idempotent upsert of blueprints, scenario definitions (public + hidden part), and runbooks
@@ -179,6 +182,7 @@ Browser loads SPA from Vercel (instant)
        pending > 2 s → show "Waking up the backend (free hosting, ~30–60 s)…"
        ok → enable data queries (TanStack Query `enabled` flag)
 /health never touches Neon, so Neon stays asleep until real data is requested.
+The dashboard is such a request: opening the app wakes Neon once.
 ```
 
 ---
@@ -216,6 +220,8 @@ Conventions:
 - Polling: `refetchInterval` while a run/job is `queued`/`running`.
 - React Flow and Recharts pages are `lazy()`-loaded to keep the initial bundle small.
 - All API errors render the shared error component with the backend `error.code`.
+- Pages wait with `PageLoading`, which knows whether the backend is asleep or gone, and use `EmptyState` when there is nothing to show. Detail pages use `PageError`: what does not exist gets a way back instead of a retry.
+- `RouteError` shows a crashed page inside the shell, so the navigation keeps working.
 
 ---
 
