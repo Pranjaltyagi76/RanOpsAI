@@ -31,7 +31,9 @@ RULES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     **{observer: ((*NO_TRUTH, SIMULATION), OBSERVABLE) for observer in OBSERVERS},
     "app.api": (NO_TRUTH, ()),
     # The only router that may show evaluation results, through the service's public functions.
-    "app.api.v1.evaluation": ((FAULTS, HIDDEN_MODELS, BENCHMARKS, WRITER), ()),
+    "app.api.v1.evaluation": (NO_TRUTH, (f"{EVALUATION}.service",)),
+    # Benchmark cases are fixed and public, so there is nothing to hide about them.
+    "app.api.v1.benchmarks": (NO_TRUTH, (f"{BENCHMARKS}.service",)),
     "app.schemas": (NO_TRUTH, ()),
     "app.models.public": (NO_TRUTH, ()),
     "app.core": (NO_TRUTH, ()),
@@ -100,10 +102,24 @@ def test_every_service_has_a_rule() -> None:
         ("app.services.detection.service", "from app.services.simulation import runs"),
         ("app.services.simulation.runs", "from app.services.evaluation import repository"),
         ("app.services.faults.injector", "from app.services.evaluation import writer"),
+        ("app.services.investigation.service", "from app.services.evaluation import service"),
+        ("app.services.benchmarks.service", "from app.models import evaluation"),
+        ("app.api.v1.evaluation", "from app.services.evaluation import repository"),
+        ("app.api.v1.benchmarks", "from app.services.benchmarks import orchestrator"),
     ],
 )
 def test_the_checker_catches_forbidden_imports(module: str, code: str) -> None:
     assert _violations(module, _imports(ast.parse(code)))
+
+
+def test_only_the_repository_reads_the_hidden_tables() -> None:
+    readers = set()
+    for path in APP.rglob("*.py"):
+        imports = _imports(ast.parse(path.read_text(encoding="utf-8")))
+        if any(_within(name, HIDDEN_MODELS) for name in imports):
+            readers.add(_module_name(path))
+
+    assert readers == {WRITER, f"{EVALUATION}.repository"}
 
 
 def test_the_writer_only_writes() -> None:

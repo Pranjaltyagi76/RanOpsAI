@@ -4,6 +4,7 @@ The same goes for what an investigation is given to work with.
 """
 
 import json
+import re
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, event, select, update
@@ -39,6 +40,15 @@ HIDDEN_FIELDS = {
     "affected_component_keys",
     "expected_symptoms",
     "expected_checks",
+}
+# Schemas that do name a scenario, and the only paths that may return them.
+REVEALING = {
+    "TruthResponse": {
+        "/api/v1/simulations/{run_id}/evaluate",
+        "/api/v1/simulations/{run_id}/evaluation",
+    },
+    # The cases of a suite are fixed and public; they are nobody's run.
+    "BenchmarkCaseResponse": {"/api/v1/benchmarks/{benchmark_id}"},
 }
 # Differ between any two runs, whatever was injected.
 PER_RUN_FIELDS = {"id", "created_at", "started_at", "completed_at", "expires_at"}
@@ -82,8 +92,27 @@ def test_no_public_response_declares_a_hidden_field(client: TestClient) -> None:
 
     for name, schema in schemas.items():
         # Runbooks describe every known fault type and belong to no run.
-        if not name.endswith(("Request", "RunbookResponse")):
+        if not name.endswith(("Request", "RunbookResponse")) and name not in REVEALING:
             assert not HIDDEN_FIELDS & set(schema.get("properties", {})), name
+
+
+def test_only_evaluations_and_benchmarks_reveal_a_scenario(client: TestClient) -> None:
+    api = client.get("/openapi.json").json()
+
+    def mentions(part, name: str, seen: frozenset[str] = frozenset()) -> bool:
+        """Whether a response contains this schema, directly or inside another one."""
+        found = set(re.findall(r"#/components/schemas/(\w+)", json.dumps(part))) - seen
+        return name in found or any(
+            mentions(api["components"]["schemas"][other], name, seen | found) for other in found
+        )
+
+    for schema, expected in REVEALING.items():
+        paths = {
+            path
+            for path, methods in api["paths"].items()
+            if any(mentions(method["responses"], schema) for method in methods.values())
+        }
+        assert paths == expected, schema
 
 
 def test_investigations_never_see_what_was_injected(

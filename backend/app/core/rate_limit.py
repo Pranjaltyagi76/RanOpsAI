@@ -13,6 +13,7 @@ from app.core.errors import error_body
 
 SIMULATION_LIMIT = "10/hour"
 DETECTION_LIMIT = "30/hour"
+BENCHMARK_LIMIT = "3/hour"
 
 # Decorate a route with `@limiter.limit(...)` for a limit stricter than the default.
 limiter = Limiter(key_func=get_remote_address)
