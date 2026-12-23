@@ -44,12 +44,19 @@ Case parameters:
 4. Record: suite version, simulator version, detector versions + configs, agent version, provider/model, seeds, matching rules, start/end timestamps, git commit SHA.
 5. Compare against the baseline benchmark (§5).
 
-Local CLI (Phase 10):
+On the server: Benchmarks page or `POST /benchmarks`. The threshold and persistence of `stat` can be changed; everything else is fixed by the versions.
+
+Local CLI, in memory and without a database:
 
 ```powershell
 cd backend
-python -m scripts.benchmark --suite full-v1-extended --agent agent-demo-1.0.0 --out ../benchmark-results/local/
+python -m scripts.benchmark                      # slice-v1
+python -m scripts.benchmark --first-seed 101     # same cases, seeds nobody tuned on
+python -m scripts.benchmark --threshold 3        # other detector settings
+python -m scripts.benchmark --save-as-baseline   # stores it in DIRECT_DATABASE_URL as the baseline
 ```
+
+`full-v1-extended` follows in Phase 10.
 
 LLM providers are **not** used in server benchmarks (quota protection). If an LLM benchmark is run locally, record the model name and date — results are not reproducible across model updates.
 
@@ -58,9 +65,10 @@ LLM providers are **not** used in server benchmarks (quota protection). If an LL
 ## 4. Aggregation
 
 - Per-case metrics → mean per scenario → mean over scenarios (macro average, so every scenario weighs equally).
-- Detection precision/recall are also reported micro-averaged over all detections.
+- Detection precision, recall, F1, and FP rate are taken over all runs together (micro average): a run without detections has no precision of its own.
+- Metrics without a value (nothing to judge) are left out of the mean.
 - Detection delay: median and p90 over detected fault cases.
-- Abstention: reported separately for `no_fault` cases (correct-abstain rate) and fault cases (abstain rate).
+- Abstention: abstain rate over fault cases. False alarms are reported as dismissed (`no_fault` or abstained) out of all.
 - Normal-control cases (`normal_variation`) feed FP rate and abstention quality; they are excluded from root-cause accuracy.
 
 ---
@@ -78,9 +86,12 @@ A comparison flags a **regression** when, against the baseline on the same suite
 | Evidence precision | drops by > 5 pp |
 | Policy compliance | any value < 1.0 (always a regression) |
 
-Comparisons across different suite versions are allowed but labelled "not comparable" for regression purposes.
+- A metric that loses its value (for example because every diagnosis abstained) is a regression.
+- An FP rate above 0 after a baseline of 0 is a regression.
+- Metrics without a rule are shown, but never flagged.
+- Comparisons across different suites or scoring versions are allowed, but labelled "not comparable" and never flagged.
 
-Baseline = the most recent benchmark marked `baseline` for that suite (set manually after review).
+Baseline = the most recent benchmark marked `baseline` for that suite. Only `scripts.benchmark --save-as-baseline` creates one, after a review of the results.
 
 ---
 
@@ -95,6 +106,7 @@ Keep in sync with `backend/app/core/versions.py`.
 | Isolation Forest | `iforest-1.0.0` | Phase 4 | First version, model id `f36d70f5da73e418` |
 | Data-gap detector | `gap-1.0.0` | Phase 4 | First version |
 | Agent (demo) | `agent-demo-1.0.0` | Phase 6 | First version, runbooks v1 |
+| Scoring | `score-1.0.0` | Phase 7 | First version |
 | Suites | `slice-v1`; `full-v1` (planned) | Phase 4 | Cases of `slice-v1` defined in code |
 
 ---
@@ -104,6 +116,7 @@ Keep in sync with `backend/app/core/versions.py`.
 | Date | Benchmark ID | Suite | Sim | Detectors | Agent | Commit | Top-1 | Top-3 | Det. recall | Det. precision | FP rate /100 sh | Median delay (pts) | Evidence P / R | Policy | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-23 | — (local script) | `slice-v1` | `sim-1.0.0` | `stat-1.0.0`, `iforest-1.0.0`, `gap-1.0.0` | — | d0f061d | — | — | 1.000 | 0.973 | 0.043 | 0 | — | — | Detection only, `python -m scripts.measure_detection`; precision over all detections (178 TP, 5 FP); see §8 for the split |
+| 2026-12-23 | — (local) | `slice-v1` | `sim-1.0.0` | `stat-1.0.0`, `iforest-1.0.0`, `gap-1.0.0` | `agent-demo-1.0.0` | 6191ea8 | 1.000 | 1.000 | 1.000 | 0.973 | 0.043 | 0 | 1.000 / 0.923 | 1.000 | `python -m scripts.benchmark`, `score-1.0.0`. Top-1 covers the first incident per fault; 26 of all 27 incidents are right, see §8 |
 
 ---
 
@@ -137,7 +150,7 @@ Per detector, all 30 cases (20 fault runs, 10 `normal_variation` runs):
 
 ### 2026-12-23 — First diagnoses (`agent-demo-1.0.0`, commit f63d382)
 
-`python -m scripts.measure_investigation`: every incident of the cases is diagnosed, and is right if both the cause and the root component are. The full scoring (evidence, checks, abstention) comes with Phase 7. An incident outside the fault window or its components counts as a false alarm, where `no_fault` is right.
+`python -m scripts.measure_investigation` (replaced by `scripts.benchmark` in Phase 7): every incident of the cases is diagnosed, and is right if both the cause and the root component are. The full scoring (evidence, checks, abstention) comes with Phase 7. An incident outside the fault window or its components counts as a false alarm, where `no_fault` is right.
 
 | Cases | Backhaul incidents right | Congestion incidents right | False alarms right | Unsure |
 |---|---|---|---|---|
@@ -148,3 +161,31 @@ Per detector, all 30 cases (20 fault runs, 10 `normal_variation` runs):
 - The rules were chosen on seeds 201–215 only (30 of 30 backhaul, 36 of 37 congestion, 3 of 3 false alarms, 1 unsure).
 - All 5 wrong answers are "no fault" for a second, smaller congestion incident that starts in the last third of the fault (points 222–238 of 180–239). The first incident of the same run was diagnosed correctly.
 - Only two kinds of fault exist so far and they look very different, so these numbers say little about telling similar faults apart. That starts with Phase 8.
+
+### 2026-12-23 — First full benchmark (`slice-v1`, `score-1.0.0`, commit 6191ea8)
+
+| Metric | Seeds 1–5 | Seeds 101–105 |
+|---|---|---|
+| Root cause and root component right (first incident per fault) | 20 of 20 | 20 of 20 |
+| All incidents right | 26 of 27 | 22 of 22 |
+| Component Jaccard, evidence precision, policy compliance | 1.000 | 1.000 |
+| Evidence recall | 0.923 | 0.873 |
+| Detection precision / recall | 0.973 / 1.000 | 0.993 / 1.000 |
+
+- The wrong one is known from Phase 6: a second, short incident late in a congestion fault is judged "no fault". Top-1 alone would hide it.
+- Evidence recall is below 1 only because the throughput drop of UE groups goes unmentioned: always at low severity, and in half of the medium backhaul symptoms (seeds 1–5).
+- Everything near 1.000 means the suite is easy: two very different faults with abrupt starts. It can show regressions, but hardly any progress. Phase 8 adds faults that look alike.
+
+### 2026-12-23 — Do the regression rules notice worse settings?
+
+- Change: the settings of `stat`, against the baseline (threshold 4, 3 points in a row). Suite `slice-v1`.
+
+| Settings | Top-1 | Evidence precision | Detection precision | FP rate /100 sh | Flagged |
+|---|---|---|---|---|---|
+| 4, 3 points (baseline) | 1.000 | 1.000 | 0.973 | 0.043 | — |
+| 3, 3 points | 1.000 | 1.000 | 0.974 | 0.065 | FP rate |
+| 2, 1 point | 0.000 | 0.114 | 0.033 | 153.42 | top-1, evidence precision, FP rate |
+
+- With threshold 2 every fault is detected, but the noise merges into incidents of about 330 of the 360 minutes (seeds 1 and 2), and no fault is diagnosed right.
+- With threshold 3 the flag rests on three false alarms instead of two in ten runs: the rule works, the evidence is thin.
+- Decision: the defaults stay, so no version bump.

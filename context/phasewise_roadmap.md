@@ -20,7 +20,7 @@
 | 4 | Detection | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 5 | Incidents | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 6 | Investigation (deterministic) | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
-| 7 | Evaluation + benchmarks (slice complete) | ⏳ | | | |
+| 7 | Evaluation + benchmarks (slice complete) | 🔄 In progress | 2026-12-23 | | Built and verified locally; the public run of the slice waits for Phase 0 deployment |
 | 8 | Remaining scenarios + Mystery + optional AI | ⏳ | | | |
 | 9 | Reports + polish | ⏳ | | | |
 | 10 | Testing + hardening | ⏳ | | | |
@@ -255,12 +255,29 @@ Remaining issues:   A second, short incident late in a congestion fault can be j
 ## Phase 7 — Evaluation and benchmarks (slice complete)
 
 Tasks
-- [ ] Evaluation repository (only reader of `evaluation`) · scorers (system_design §7) · evaluate + get-evaluation APIs.
-- [ ] Benchmark suite `slice-v1` · orchestrator (in-memory regeneration) · comparison + regression flags · benchmark pages.
+- [x] Evaluation repository (only reader of `evaluation`) · scorers (system_design §7) · evaluate + get-evaluation APIs.
+- [x] Benchmark suite `slice-v1` · orchestrator (in-memory regeneration) · comparison + regression flags · benchmark pages.
 - [ ] Redeploy; run the full slice on the public URL.
 
 Tests: scorer unit tests with hand-made cases · repeatable scores · evaluation endpoint 404 before evaluation · benchmark persists no telemetry.
 Acceptance: repeatable scores; ground truth hidden until evaluation; full slice works publicly. Record results in [`benchmark.md`](benchmark.md).
+
+Phase report (2026-12-23):
+
+```text
+Changed files:      scoring, summaries, evaluation storage, benchmark job, comparison, migration 0005,
+                    evaluation and benchmark APIs, scripts.benchmark, score section on the
+                    simulation page, benchmark pages
+Commands run:       ruff, pytest, alembic up/down/check, scripts.benchmark, oxlint, tsc, vite build,
+                    browser check (desktop; phone width of the benchmark page)
+Results:            271 tests pass on PostgreSQL 16; first full benchmark is in benchmark.md
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   The slice is easy: nearly every score is 1.0, so it shows regressions but hardly
+                    any progress.
+                    A benchmark blocks the only worker; time it on Render (11.5 s locally).
+                    There is no baseline in a new database: run scripts.benchmark
+                    --save-as-baseline once after deploying.
+```
 
 ---
 

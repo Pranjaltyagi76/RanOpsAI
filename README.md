@@ -50,7 +50,7 @@ RANOps AI simulates a small 5G / Open RAN network, breaks it on purpose, and che
 | 4 | Detection | 🔄 Built and tested locally — cloud deploy pending |
 | 5 | Incidents | 🔄 Built and tested locally — cloud deploy pending |
 | 6 | Investigation (deterministic) | 🔄 Built and tested locally — cloud deploy pending |
-| 7 | Evaluation + benchmarks | ⏳ |
+| 7 | Evaluation + benchmarks | 🔄 Built and tested locally — cloud deploy pending |
 | 8 | All 10 scenarios, Mystery mode, optional AI | ⏳ |
 | 9 | Reports + polish | ⏳ |
 | 10 | Testing + hardening | ⏳ |

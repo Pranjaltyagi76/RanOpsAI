@@ -119,5 +119,10 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-12-23 | 6 | 27d54d0 | local-windows, local PostgreSQL 16 | PB-10 | incident list max 10 ms, incident detail max 9 ms, stored investigation max 8 ms (12 warm requests each) | ✅ | `X-Process-Time` |
 | 2026-12-23 | 6 | 27d54d0 | local-windows, local PostgreSQL 16 | PB-12 | about 4–8 KB per stored diagnosis | ✅ | As JSON text |
 | 2026-12-23 | 6 | 27d54d0 | local build | PB-15 | 113 KB gzip main chunk; incident detail with investigation 5 KB, loaded on demand | ✅ |  |
+| 2026-12-23 | 7 | 6191ea8 | local-windows, local PostgreSQL 16 | PB-09 | 11.5 s for `slice-v1` as a server job, model already trained; 19–28 s for `scripts.benchmark`, which trains it first | — | Not the free instance; measure on Render |
+| 2026-12-23 | 7 | 6191ea8 | local-windows (no Docker) | PB-02 | 239 MB peak working set after simulating, detecting, investigating, evaluating, and one benchmark | ✅ | The benchmark itself adds less than 1 MB. Indicative only |
+| 2026-12-23 | 7 | 6191ea8 | local-windows, local PostgreSQL 16 | PB-10 | benchmark list p95 8 ms, detail 9 ms, comparison 10 ms, stored evaluation 9 ms (20 warm requests each); evaluating once 72 ms | ✅ | `X-Process-Time` |
+| 2026-12-23 | 7 | 6191ea8 | local PostgreSQL 16 | PB-13 | about 24 KB of case rows per benchmark | ✅ | At most 50 benchmarks are kept, plus baselines |
+| 2026-12-23 | 7 | 6191ea8 | local build | PB-15 | 113 KB gzip main chunk; benchmark pages 2 KB and 4 KB, loaded on demand | ✅ |  |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.

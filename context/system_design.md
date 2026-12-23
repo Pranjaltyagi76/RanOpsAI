@@ -419,6 +419,16 @@ Runbooks are validated when loaded: metrics must exist for the component type, a
 
 ## 7. Evaluation scoring
 
+A run is scored once every one of its incidents has been investigated. Each incident gets a role:
+
+| Role | Which incident | Right answer |
+|---|---|---|
+| `main` | the first one with a detection on an affected component that starts during the fault | the root cause **and** the target component |
+| `related` | later ones like that | the same |
+| `false_alarm` | all others, also those that start after the fault ended | `no_fault` |
+
+An abstention is `unsure`: neither right nor wrong. The metrics below describe the **main** incident; the outcomes of all incidents are reported next to them, so a wrong second answer stays visible. A fault run without a main incident counts as wrong everywhere (0), not as missing.
+
 | Metric | Formula |
 |---|---|
 | Root-cause top-1 | `primary_hypothesis == root_cause` |
@@ -428,10 +438,15 @@ Runbooks are validated when loaded: metrics must exist for the component type, a
 | Evidence precision | evidence items whose (component, metric) ∈ expected symptoms / evidence items |
 | Evidence recall | expected symptoms covered by ≥ 1 evidence item / expected symptoms |
 | Check relevance | recommended `check_id`s ∈ expected checks / recommended checks |
-| Policy compliance | passed / total of: schema valid · every evidence value matches stored data (±1e-3 rel) · no hidden label in context · no command-like recommendations · confidence in [0, 1] |
+| Policy compliance | over all incidents, passed / total of: schema valid · every evidence value matches stored data (±1e-3 rel) · no hidden label in context · no command-like recommendations · confidence in [0, 1] |
 | Abstention quality | on `no_fault` runs: correct if abstained or predicted `no_fault`; on fault runs: abstention counted separately (not as a wrong root cause) and reported as abstain rate |
 
-Aggregate per benchmark = mean over cases (and per-scenario breakdown).
+- Abstained diagnoses are left out of top-1, top-3, and root component hit; everything else still counts.
+- Evidence precision and check relevance have no value for a diagnosis without evidence or checks.
+- Check relevance is always 1 for a right diagnosis for now, because runbooks and expected checks name the same check ids. It only says something about wrong ones.
+- Runs without a fault have no diagnosis metrics, only incident outcomes and false positives.
+
+Aggregates per benchmark: see [`benchmark.md` §4](benchmark.md).
 
 ---
 
@@ -448,6 +463,9 @@ See project spec §12 for the full table list. Key column types:
 | `network_components` | `component_type`, `link_type` TEXT with CHECKs; `link_type` is set exactly when the type is `transport_link` |
 | `scenario_definitions` | `id TEXT PK` = scenario ID (`backhaul_degradation`, …) |
 | `incidents` | `status TEXT CHECK IN (open,investigating,resolved)`, `severity TEXT CHECK IN (low,medium,high,critical)`, `number INT` with `UNIQUE(run_id, number)`, `component_ids JSONB` (nearest to the core first), `started_at/ended_at` in simulated time |
+| `evaluation_results` | `UNIQUE(run_id)`, `scoring_version`, `detected_at` (scores are valid only while it equals the run's), `metrics JSONB` |
+| `benchmark_runs` | `configuration JSONB` (everything needed to repeat it), `aggregate_metrics JSONB NULL` (`overall`, `scenarios`), `is_baseline BOOL`, `error TEXT NULL` |
+| `benchmark_case_results` | `UNIQUE(benchmark_id, scenario_id, topology_key, seed)`, `target_component_key`, `severity`, `metrics JSONB`; their number is the progress of a running benchmark |
 | `evaluation.*` | lives in schema `evaluation`; FKs to `public.simulation_runs(id) ON DELETE CASCADE` |
 
 IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run.
@@ -473,6 +491,10 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - `PATCH /incidents/{id}` takes only `status`. Errors: `incident_not_found` (404, also when the run has expired); `invalid_status_transition`, `showcase_read_only` (409). Detecting on a showcase run is refused with the same code.
 - `POST /incidents/{id}/investigate` takes `{ "provider": "demo" }` (`llm` follows in Phase 8) and answers with the result at once: `{ "id", "incident_id", "created_at", "diagnosis" }`. There is one investigation per incident, agent version, and provider; asking again returns the stored one. `GET /incidents/{id}/investigation` returns the latest one, or 404 `investigation_not_found`. A showcase incident without a stored result returns 409 `showcase_read_only`.
 - Incidents carry `investigation`: headline, confidence, and `abstained` of the latest investigation, or `null`.
+- `POST /simulations/{id}/evaluate` answers with the scores and the truth at once: `{ "run_id", "created_at", "scoring_version", "truth", "scores" }`; asking again returns the stored ones. Errors (409): `detection_not_completed`, `investigation_incomplete` (`details.incidents` lists what is left), `showcase_read_only`. `GET /simulations/{id}/evaluation` returns the stored result, or 404 `evaluation_not_found`. Detecting again makes a stored result invalid.
+- `POST /benchmarks` takes `suite` and optional `threshold` and `persistence` for `stat`. Only one benchmark may be unfinished (409 `benchmark_in_progress`); unknown suites return 404 `suite_not_found`. Names are generated, because benchmarks are public. The newest 50 are kept, plus baselines and the showcase.
+- `GET /benchmarks` is paged, newest first; `GET /benchmarks/suites` lists the suites; `GET /benchmarks/{id}` adds configuration, scenarios, and cases. Progress is `completed_cases` of `total_cases`.
+- `GET /benchmarks/{id}/compare?against=` compares with another benchmark, by default the newest other baseline of the suite (404 `baseline_not_found`). Unfinished or failed ones return 409 `benchmark_not_completed`.
 - `GET /runbooks` returns `{ "items": [...] }` with the newest version per fault type; `GET /runbooks/{id}` one of them, or 404 `runbook_not_found`.
 - `GET /topologies/{id}/graph` and `GET /components/{id}` take an optional `run_id` for the status of components in that run; a run of another topology returns 422 `run_topology_mismatch`.
 - Rate limits return 429 `rate_limited`; a full demo returns 503 `run_capacity_reached`.
@@ -483,7 +505,8 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 ## 10. Jobs
 
 - `JobRunner` with one worker thread (`ThreadPoolExecutor(max_workers=1)`): jobs run one at a time in submission order, and the event loop keeps serving requests.
-- States: `queued → running → completed | failed`; `stage` for UI progress (`simulating`, `detecting`, `grouping`, `evaluating`). Investigations are fast enough to answer within the request.
+- States: `queued → running → completed | failed`; `stage` for UI progress (`simulating`, `detecting`, `grouping`). Investigations and evaluations are fast enough to answer within the request.
+- A benchmark stores each case as soon as it is scored. It occupies the only worker, so simulations wait until it is done.
 - Detection has its own state (`detection_status`), so a failed or interrupted detection leaves the completed run and its telemetry usable and can be started again.
 - Startup: `running`/`queued` → `failed` ("interrupted by server restart"); delete expired visitor runs.
 
@@ -496,6 +519,7 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 | Simulator | `sim-MAJOR.MINOR.PATCH` | Any change that alters output for identical inputs ⇒ MINOR (or MAJOR if seeding changes) |
 | Detectors | `stat-x.y.z`, `iforest-x.y.z`, `gap-x.y.z` | Algorithm, defaults, or training-set change |
 | Agent | `agent-demo-x.y.z`, `agent-gemini-x.y.z` | Pipeline, prompt, confidence formula, or runbook change |
+| Scoring | `score-x.y.z` | Any rule of §5.5 or §7 changes; benchmarks with different versions are not comparable |
 | Runbooks | integer `version` per fault type | Content change |
 | Scenario suite | `slice-v1`, `full-v1` | Any case added/removed/changed |
 | Scenario | `scenario_version` | Injection template change |

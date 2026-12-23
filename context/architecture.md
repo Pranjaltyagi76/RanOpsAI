@@ -72,7 +72,8 @@ The core architectural idea: split the backend into the part that **knows the tr
 | benchmarks | ✅ | ✅ | ✅ | ❌ | ✅ (passes telemetry only) |
 | observer services | ❌ | ❌ | ❌ | ❌ | ✅ |
 | api (public routers) | ❌ | ❌ | ❌ | ❌ | ✅ |
-| api/evaluation router | ❌ | ❌ | ✅ (public facade) | ❌ | — |
+| api/evaluation router | ❌ | ❌ | `service` only | ❌ | — |
+| api/benchmarks router | ❌ | ❌ | ❌ | ❌ | detector settings; `benchmarks.service` only |
 
 - `services/evaluation/writer.py` is a **write-only** port: `record_run_fault`, `record_ground_truth`, and `record_scenario` (used by the seed script). It exposes no read functions.
 - `faults` builds on the generator's types and random streams (`services/simulation/generator.py`); the generator never imports `faults`.
@@ -81,7 +82,7 @@ The core architectural idea: split the backend into the part that **knows the tr
 - The scenario library is served by `services/simulation/scenarios.py`, so its router does not need `faults`.
 - `services/evaluation/repository.py` is the only code that reads the `evaluation` schema.
 - `tests/architecture/test_import_boundaries.py` parses imports (AST) and enforces this table.
-- `tests/architecture/test_no_leak.py` asserts that public responses are the same whatever was injected and declare no hidden field. It also serializes the investigation context for every scenario, asserts that no hidden value appears in it, and that an investigation never queries hidden tables or the run label.
+- `tests/architecture/test_no_leak.py` asserts that public responses are the same whatever was injected and declare no hidden field. Two schemas are exempt, each for its own paths only: the truth in an evaluation, and the cases of a benchmark, which are fixed and public. It also serializes the investigation context for every scenario, asserts that no hidden value appears in it, and that an investigation never queries hidden tables or the run label.
 
 > Ground truth is hidden from the inference pipeline and public API — not from people reading the source code. The fault catalogue lives in the repo.
 
@@ -120,14 +121,14 @@ backend/app/
     ├── incidents/             # grouping, title + summary, storage, status changes, component status
     ├── investigation/         # context, series summaries, reasoning, providers, LangGraph graph, storage
     ├── runbooks/              # catalog/*.md, validation, keyword retrieval, seeded copies
-    ├── evaluation/            # writer (port), repository, detection matching + metrics, scorers
-    ├── benchmarks/            # suites, orchestrator, comparison
+    ├── evaluation/            # writer (port), repository, detection matching, scoring, summaries, storage
+    ├── benchmarks/            # suites, orchestrator (one case in memory), job + storage, comparison
     ├── reports/               # HTML rendering (Jinja2 templates + print CSS)
     └── jobs/                  # JobRunner, startup recovery, cleanup
 
 backend/scripts/seed.py        # idempotent upsert of blueprints, scenario definitions (public + hidden part), and runbooks
 backend/scripts/measure_detection.py   # detection quality on the slice-v1 cases, in memory
-backend/scripts/measure_investigation.py   # diagnoses on the slice-v1 cases, in memory
+backend/scripts/benchmark.py   # a whole suite in memory; --save-as-baseline stores it
 ```
 
 ---
@@ -155,14 +156,14 @@ UI ──POST /incidents/{id}/investigate──▶ investigation.investigate(inc
                                      context.load (whitelist) → LangGraph → investigations (within the request)
 UI ──POST /simulations/{id}/evaluate──▶ evaluation.evaluate(run_id)
                                      repository reads ground truth + diagnosis → evaluation_results
-UI ──GET /simulations/{id}/evaluation──▶ scores (+ reveal scenario for Mystery runs)
+UI ──GET /simulations/{id}/evaluation──▶ scores + what was injected
 ```
 
 ### 5.2 Benchmark
 
 ```text
-POST /benchmarks {suite, detector_versions, agent_version}
-  → benchmarks.orchestrator (job): for each case (scenario, topology, seed):
+POST /benchmarks {suite, threshold, persistence}
+  → benchmarks.service (job) → orchestrator: for each case (scenario, topology, seed):
         world: generate + inject in memory (no persistence)
         observer: detect → group → investigate (receives arrays only)
         evaluator: score against in-memory truth
