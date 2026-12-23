@@ -1,4 +1,4 @@
-"""Slow-drift detector (context/system_design.md §5.4).
+"""Slow-drift detector (context/system_design.md §5.3).
 
 `stat` compares each point with the hour before it, so its baseline follows a slow change and
 never alerts. This one compares the last few points with an hour that ended an hour ago.

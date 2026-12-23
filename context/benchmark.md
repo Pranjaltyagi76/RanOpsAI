@@ -29,7 +29,7 @@ Suites are immutable once published; any change creates a new version.
 | `full-v1-extended` | all 10 | demo-small, demo-medium | 1–10 | 10 × 2 × 10 = **200** | local CLI only |
 
 Case parameters:
-- Severity: cycles `low → medium → high` by seed (`seed % 3`), so each suite covers all severities.
+- Severity: cycles `low → medium → high` by seed (`seed % 3`), so each suite covers all severities. `cell_outage` has only one.
 - Target: first eligible component by key order for the scenario, rotated by seed among eligible components.
 - Duration: default (360 points, fault window 60 points starting at point 180).
 - Seeds are from the **benchmark range 1–999** and never overlap training (1000–1999) or showcase (2000–2999).
@@ -51,6 +51,7 @@ Local CLI, in memory and without a database:
 ```powershell
 cd backend
 python -m scripts.benchmark                      # slice-v1
+python -m scripts.benchmark --suite full-v1
 python -m scripts.benchmark --first-seed 101     # same cases, seeds nobody tuned on
 python -m scripts.benchmark --threshold 3        # other detector settings
 python -m scripts.benchmark --save-as-baseline   # stores it in DIRECT_DATABASE_URL as the baseline
@@ -105,9 +106,11 @@ Keep in sync with `backend/app/core/versions.py`.
 | Statistical detector | `stat-1.0.0` | Phase 4 | First version |
 | Isolation Forest | `iforest-1.0.0` | Phase 4 | First version, model id `f36d70f5da73e418` |
 | Data-gap detector | `gap-1.0.0` | Phase 4 | First version |
-| Agent (demo) | `agent-demo-1.0.0` | Phase 6 | First version, runbooks v1 |
-| Scoring | `score-1.0.0` | Phase 7 | First version |
-| Suites | `slice-v1`; `full-v1` (planned) | Phase 4 | Cases of `slice-v1` defined in code |
+| Slow-drift detector | `drift-1.0.0` | Phase 8 | First version |
+| Agent (demo) | `agent-demo-1.1.0` | Phase 8 | Runbooks for all ten scenarios, wider context, missing data as a symptom |
+| Agent (AI) | `agent-llm-1.0.0` | Phase 8 | First version; never used in benchmarks |
+| Scoring | `score-1.1.0` | Phase 8 | Evidence may be "nothing reported"; hidden labels are matched as whole words |
+| Suites | `slice-v1`, `full-v1` | Phase 8 | `full-v1` defined in code |
 
 ---
 
@@ -117,6 +120,8 @@ Keep in sync with `backend/app/core/versions.py`.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-23 | — (local script) | `slice-v1` | `sim-1.0.0` | `stat-1.0.0`, `iforest-1.0.0`, `gap-1.0.0` | — | d0f061d | — | — | 1.000 | 0.973 | 0.043 | 0 | — | — | Detection only, `python -m scripts.measure_detection`; precision over all detections (178 TP, 5 FP); see §8 for the split |
 | 2026-12-23 | — (local) | `slice-v1` | `sim-1.0.0` | `stat-1.0.0`, `iforest-1.0.0`, `gap-1.0.0` | `agent-demo-1.0.0` | 6191ea8 | 1.000 | 1.000 | 1.000 | 0.973 | 0.043 | 0 | 1.000 / 0.923 | 1.000 | `python -m scripts.benchmark`, `score-1.0.0`. Top-1 covers the first incident per fault; 26 of all 27 incidents are right, see §8 |
+| 2026-12-23 | — (local) | `slice-v1` | `sim-1.0.0` | `stat-1.0.0`, `drift-1.0.0`, `iforest-1.0.0`, `gap-1.0.0` | `agent-demo-1.1.0` | c2911e6 | 1.000 | 1.000 | 1.000 | 0.973 | 0.043 | 0 | 1.000 / 0.923 | 1.000 | `score-1.1.0`. Same 26 of 27 incidents right as before |
+| 2026-12-23 | — (local) | `full-v1` | `sim-1.0.0` | as above | `agent-demo-1.1.0` | c2911e6 | 0.926 | 0.926 | 0.926 | 0.937 | 0.112 | 0 | 1.000 / 0.849 | 1.000 | `score-1.1.0`. First run of this suite; 39 of 41 incidents right, 2 of 27 faults not noticed, see §8 |
 
 ---
 
@@ -135,7 +140,7 @@ Per detector, all 30 cases (20 fault runs, 10 `normal_variation` runs):
 | `iforest` | 68 | 3 | 0.958 | 0.900 | 0.928 | 0.022 | 2.4 |
 | `gap` | 0 | 0 | — | 0.000 | — | 0.000 | 0.0 |
 
-- `gap` finds nothing because no scenario of this suite drops telemetry; that comes with `telemetry_loss` in Phase 8.
+- `gap` finds nothing because no scenario of this suite drops telemetry; `ru_failure` does since Phase 8.
 - `iforest` misses 2 of 10 congestion runs; `stat` finds all of them.
 - The false positive rate rests on two alarms in ten runs, so it is a rough value.
 - The scores are high because injected faults start abruptly and stand out clearly from synthetic noise. They say nothing about real networks.
@@ -189,3 +194,39 @@ Per detector, all 30 cases (20 fault runs, 10 `normal_variation` runs):
 - With threshold 2 every fault is detected, but the noise merges into incidents of about 330 of the 360 minutes (seeds 1 and 2), and no fault is diagnosed right.
 - With threshold 3 the flag rests on three false alarms instead of two in ten runs: the rule works, the evidence is thin.
 - Decision: the defaults stay, so no version bump.
+
+### 2026-12-23 — All ten scenarios (`full-v1`, `score-1.1.0`, commit c2911e6)
+
+| Metric | Seeds 1–3 | Seeds 101–103 |
+|---|---|---|
+| Faults noticed | 25 of 27 | 26 of 27 |
+| Root cause and root component right (first incident per fault) | 25 of 27 | 25 of 27, 1 abstained |
+| All incidents right | 39 of 41 | 30 of 31, 1 unsure |
+| Component Jaccard | 0.867 | 0.847 |
+| Evidence precision / recall | 1.000 / 0.849 | 1.000 / 0.825 |
+| Detection precision / recall | 0.937 / 0.926 | 0.989 / 0.963 |
+| Policy compliance | 1.000 | 1.000 |
+
+- The rules and the drift detector were chosen on seeds above 200 only.
+- In both columns every fault that is not diagnosed right has low severity: radio interference and KPI drift on seeds 1–3 (neither noticed), and the same two on seeds 101–103 (interference noticed, but the answer is "not sure"). No noticed fault got a wrong first diagnosis.
+- Low interference (−4 dB, −10 % throughput) stays within the noise of the cell. A low drift is as large as a harmless load swell, so finding it would mean more false alarms.
+- 10 of the 12 false alarms are the same one: a harmless blip on CU-01 in seed 1, which every scenario with that seed contains. Three normal runs are far too few for a reliable false alarm rate; `slice-v1` has ten.
+- The two wrong incidents are later ones of a fault whose first incident was right. They were judged "no fault", as known from `slice-v1`.
+- The scores are still high because each fault leaves its own clean pattern in synthetic data, and the runbooks were written by somebody who knows the injected patterns. They say nothing about real networks.
+
+### 2026-12-23 — A detector for slow drifts
+
+- Hypothesis: `stat` cannot see a slow change, because its baseline follows it.
+- Change: new detector `drift` (system_design §5.3), and larger drifts in the scenario (4 / 8 / 12 instead of 1.5 / 3 / 5 σ).
+- Drifts found in 23 runs each (`demo-medium`, seeds 201–223, a different component per seed, 60-point window):
+
+| | Low | Medium | High |
+|---|---|---|---|
+| Planned sizes, with `drift` | 0 | 0 | 1 |
+| New sizes, without `drift` | 0 | 3 | 5 |
+| New sizes, with `drift` | 0 | 19 | 21 |
+| New sizes, with `drift`, cells only | 0 | 15 | 20 |
+
+- `drift` raised no alarm in 23 `normal_variation` runs with the same seeds (`stat` and `iforest` one each).
+- These are the seeds the detector was tuned on, so the numbers are optimistic.
+- Decision: adopted. A low drift is not found, on purpose.

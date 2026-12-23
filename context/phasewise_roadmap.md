@@ -21,7 +21,7 @@
 | 5 | Incidents | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 6 | Investigation (deterministic) | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 7 | Evaluation + benchmarks (slice complete) | 🔄 In progress | 2026-12-23 | | Built and verified locally; the public run of the slice waits for Phase 0 deployment |
-| 8 | Remaining scenarios + Mystery + optional AI | ⏳ | | | |
+| 8 | Remaining scenarios + Mystery + optional AI | 🔄 In progress | 2026-12-23 | | Built and verified locally, the AI with a stand-in only; the public run waits for Phase 0 deployment |
 | 9 | Reports + polish | ⏳ | | | |
 | 10 | Testing + hardening | ⏳ | | | |
 | 11 | Final public release | ⏳ | | | |
@@ -283,9 +283,35 @@ Remaining issues:   The slice is easy: nearly every score is 1.0, so it shows re
 
 ## Phase 8 — Widen scenarios and optional AI
 
-Tasks: remaining 7 scenarios + runbooks · Mystery incident · suite `full-v1` · optional Gemini/Groq provider with timeout, ≤2 retries, fallback, `AI_DAILY_CAP`, per-incident caching, `ai_usage`.
+Tasks
+- [x] Remaining 7 scenarios + runbooks · slow-drift detector (not planned, but nothing else can see `kpi_drift`).
+- [x] Mystery incident · suite `full-v1`.
+- [x] Optional Gemini/Groq provider with timeout, ≤2 retries, fallback, `AI_DAILY_CAP`, per-incident caching, `ai_usage`.
+- [ ] Try both AI providers with a real key.
+- [ ] Redeploy.
+
 Tests: every scenario passes slice-level tests · AI disabled ⇒ identical behaviour · fallback labelling · cap enforcement (provider mocked).
 Acceptance: all ten scenarios pass; app identical without AI.
+
+Phase report (2026-12-23):
+
+```text
+Changed files:      fault templates and injector, drift detector, seven runbooks, diagnosis rules,
+                    full-v1, scoring (missing data as evidence), Mystery runs, AI providers, quota,
+                    GET /ai, launcher with Mystery card, AI button, About page
+Commands run:       ruff, pytest, alembic check, scripts.benchmark (both suites, and seeds nobody
+                    tuned on), oxlint, tsc, vite build, browser check with a stand-in for the AI
+Results:            357 tests pass on PostgreSQL 16; full-v1: 25 of 27 faults diagnosed right, the
+                    other two not noticed; slice-v1 unchanged (benchmark.md)
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   No AI key was available: the request format was checked against the providers'
+                    documentation, and for Gemini its field names against the live endpoint, but no
+                    real answer has been seen yet.
+                    Low radio interference is usually missed and low drift always (benchmark.md §8).
+                    An existing database needs scripts.seed again for the new runbooks.
+                    A baseline is needed for each suite: scripts.benchmark --save-as-baseline and
+                    --suite full-v1 --save-as-baseline once after deploying.
+```
 
 ---
 

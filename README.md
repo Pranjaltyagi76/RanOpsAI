@@ -24,7 +24,7 @@ RANOps AI simulates a small 5G / Open RAN network, breaks it on purpose, and che
 1. **Simulate** a RAN topology (Core → backhaul → CU → midhaul → DU → fronthaul → RU → Cell → UEs).
 2. **Generate** deterministic, realistic telemetry (noise, daily patterns, drift, harmless spikes).
 3. **Inject** one of ten fault / control scenarios — or launch a blind *Mystery incident*.
-4. **Detect** anomalies with a robust statistical detector, Isolation Forest, and a data-gap detector.
+4. **Detect** anomalies with a robust statistical detector, a slow-drift check, Isolation Forest, and a data-gap detector.
 5. **Group** detections into incidents using topology and time.
 6. **Investigate** with an evidence-grounded workflow (LangGraph) that cites real observations, offers alternatives, and abstains when unsure.
 7. **Evaluate** the diagnosis against hidden ground truth that the investigator never sees.
@@ -51,7 +51,7 @@ RANOps AI simulates a small 5G / Open RAN network, breaks it on purpose, and che
 | 5 | Incidents | 🔄 Built and tested locally — cloud deploy pending |
 | 6 | Investigation (deterministic) | 🔄 Built and tested locally — cloud deploy pending |
 | 7 | Evaluation + benchmarks | 🔄 Built and tested locally — cloud deploy pending |
-| 8 | All 10 scenarios, Mystery mode, optional AI | ⏳ |
+| 8 | All 10 scenarios, Mystery mode, optional AI | 🔄 Built and tested locally (AI not yet with a real key) — cloud deploy pending |
 | 9 | Reports + polish | ⏳ |
 | 10 | Testing + hardening | ⏳ |
 | 11 | Public release | ⏳ |

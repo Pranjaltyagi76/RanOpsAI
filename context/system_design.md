@@ -120,7 +120,7 @@ All generated values are clamped to the valid range (§2.1).
 - Entropy per series: `[run_seed, crc32(topology_key), crc32(component_key), crc32(metric_name), SIM_VERSION_MAJOR]`.
 - **Never use Python's built-in `hash()`** for seeding — it is randomized per process.
 - Independent streams per series make results independent of iteration order and of which other series exist.
-- Fault randomness (e.g., Mystery selection) uses its own `SeedSequence` derived from the run seed with a fixed `"fault"` salt.
+- Fault randomness (e.g., which metric drifts) uses its own `SeedSequence` derived from the run seed with a fixed `"fault"` salt. The choice of a Mystery incident is not derived from the seed (§4.4).
 
 ### 3.2 Normal signal model
 
@@ -175,7 +175,7 @@ telemetry_series(run_id, component_id, metric_name, start_at, interval_seconds, 
 ### 4.1 Mechanics
 
 - A fault is applied to the generated normal arrays **after** generation, over `[fault_start, fault_end)`.
-- Onset shape: linear ramp over the first 3 points (except `kpi_drift`, which ramps over the whole window, and `cell_outage`/`ru_failure` high, which are steps).
+- Onset shape: linear ramp over the first 3 points (except `kpi_drift`, which ramps over the whole window, and `cell_outage` and `ru_failure`, which are steps).
 - Offset is applied to the **target** component and propagated to the impact set with attenuation `α` per hop (*initial default* `α = 0.7`) along the metrics listed in "Propagates to". Amounts given for the impact set in §4.2 are applied as listed.
 - A hop is one step between components that show the effect, not one graph edge: a slow link reaches its UE groups in one hop, because the nodes in between only pass the traffic on. Counting all 7 edges would leave 8 % of the fault and make it depend on how the graph is drawn.
 - `add` and `scale` keep the series' own noise. `level` (PRB → 92 %) moves the window's mean to the level and keeps the noise around it.
@@ -189,14 +189,16 @@ telemetry_series(run_id, component_id, metric_name, start_at, interval_seconds, 
 |---|---|---|---|---|
 | `backhaul_degradation` | `transport_link_degradation` | `LINK-BH-*` (MH variant allowed) | latency +30 / +80 / +200 ms; loss +0.5 / +2 / +5 pp | all UE groups downstream: latency, packet loss ↑ (link offset × α); throughput −5 / −15 / −30 % |
 | `cell_congestion` | `cell_congestion` | `CELL-*` | traffic ×1.3 / ×1.6 / ×2.0; PRB → 85 / 92 / 98 % | that cell's UE group throughput −10 / −25 / −45 %, latency +5 / +15 / +40 ms |
-| `ru_failure` | `radio_unit_failure` | `RU-*` | availability → 90 / 50 % ; high = telemetry stops (NULLs) | its cell availability, throughput, traffic ↓; its UE group throughput ↓ |
-| `handover_failure_spike` | `handover_failure` | `CELL-*` | HO failure +3 / +8 / +15 pp | UE group packet loss slightly ↑ |
+| `ru_failure` | `radio_unit_failure` | `RU-*` | availability → 90 / 50 % ; high = all its telemetry stops (NULLs) | its cell: availability → 90 / 50 / 0 %, throughput, traffic, PRB ×0.9 / ×0.5 / ×0; its UE group throughput the same factor |
+| `handover_failure_spike` | `handover_failure` | `CELL-*` | HO failure +3 / +8 / +15 pp | UE group packet loss +0.1 / +0.2 / +0.4 pp |
 | `radio_interference` | `radio_interference` | `CELL-*` | SINR −4 / −8 / −14 dB | cell + UE group throughput −10 / −25 / −45 % |
-| `traffic_surge` | `traffic_surge` | `UEG-*` (and its cell) | active UEs ×1.3 / ×1.7 / ×2.2; traffic same factor | cell PRB ↑, DU CPU ↑ (no hardware fault) |
-| `du_saturation` | `du_saturation` | `DU-*` | CPU → 85 / 93 / 99 %; processing delay ×2 / ×4 / ×8 | all cells/UEs under the DU: latency ↑, throughput ↓ |
-| `cell_outage` | `cell_outage` | `CELL-*` | step: availability 0, traffic 0, throughput 0 | its UE group active UEs → 0; neighbour cells under same DU traffic +20 % |
-| `kpi_drift` | `kpi_drift` | any component + one applicable metric | linear ramp to Δ = 1.5 / 3 / 5 σ by window end | none |
+| `traffic_surge` | `traffic_surge` | `UEG-*` (and its cell) | active UEs ×1.3 / ×1.7 / ×2.2; traffic same factor | cell PRB same factor, DU CPU ×1.15 / ×1.35 / ×1.6 (no hardware fault) |
+| `du_saturation` | `du_saturation` | `DU-*` | CPU → 85 / 93 / 99 %; processing delay ×2 / ×4 / ×8 | cells and UE groups under the DU: throughput −5 / −15 / −35 %; UE latency +5 / +12 / +30 ms |
+| `cell_outage` | `cell_outage` | `CELL-*` | step: availability, traffic, throughput, PRB → 0; only one severity (`high`) | its UE group active UEs and throughput → 0; other cells of the same DU: traffic +20 % |
+| `kpi_drift` | `kpi_drift` | any component + one applicable metric | linear ramp to Δ = 4 / 8 / 12 σ by window end, in the bad direction | none |
 | `normal_variation` | `no_fault` | any | harmless spike 2–4 points at +2 / +3 / +4 σ, or load swell ×1.2 | none |
+
+`kpi_drift` was planned with 1.5 / 3 / 5 σ. That is no larger than harmless load swells, which reach about 4 σ, and was hardly ever found ([`benchmark.md` §8](benchmark.md)). Now `low` is as large as such a swell and is expected to be missed.
 
 `normal_variation` draws its variation from the run seed. The spike hits one random metric in its bad direction. The swell is possible only for targets with a load metric (backhaul/midhaul/fronthaul link, CU, cell, UE group), and rises and falls back smoothly over the window.
 
@@ -215,7 +217,9 @@ Every run with a scenario, the control included, has the public label "Scenario 
 
 ### 4.4 Mystery incident
 
-Server samples (scenario, eligible target, severity, seed ≥ 10000) from the fault RNG; `simulation_runs.label = "Mystery incident"`, `is_mystery = true`. Revealed only through the evaluation endpoint after evaluation completes.
+`POST /simulations {"mystery": true}`: the server picks any scenario (the harmless one included), an eligible target, a severity, a duration of 30–120 points, and a seed ≥ 10000. `simulation_runs.label = "Mystery incident"`, `is_mystery = true`. Revealed only through the evaluation endpoint after evaluation completes.
+
+The choice comes from the operating system's random source, not from the fault RNG: the seed is public and so is the code, so anybody could work out a choice that follows from it. For the same reason a mystery cannot be repeated from its seed alone; the full configuration is in `evaluation.run_fault_configs`.
 
 ---
 
@@ -257,6 +261,20 @@ anomaly       = breach on P = 3 consecutive points → one detection spanning th
 
 - Flags a series when ≥ N = 3 consecutive points are `NULL`. One detection per gap; severity high; score = gap length.
 
+#### Slow-drift detector — `drift` (*initial defaults*)
+
+The baseline of `stat` follows a slow change, so `stat` never alerts on one. `drift` compares with an hour that ended an hour ago:
+
+```text
+recent_t      = mean of the last 10 points (at least 6 of them present)
+reference_t   = median and scale (§5.1) of the 60 points that ended 60 points ago
+z_t           = (recent_t - median) / scale;  alert at |z_t| ≥ 6 in the bad direction, on 3 points in a row
+```
+
+- What `stat` already reported in the same series is a jump, not a drift, and is left out.
+- The threshold is higher than that of `stat`, because the time of day and harmless load swells also move a series slowly. Chosen on seeds above 200.
+- It needs 90 points of history.
+
 ### 5.4 Alert grouping
 
 1. Sort detections by `window_start`.
@@ -297,7 +315,7 @@ Incident status: `open → investigating | resolved`, `investigating → open | 
 | Part | Content |
 |---|---|
 | `incident` | display id and its detections (component, metrics, detector, window) |
-| `series` | telemetry of the affected components, their direct neighbours, and every UE group below them (a transport fault hurts users many hops away) |
+| `series` | telemetry of the affected components, their direct neighbours, everything above them up to the core, every UE group below them (a transport fault hurts users many hops away), and the other cells of the same DU (they take over the users of a failed cell) |
 | `components`, `edges` | the topology: keys, types, link types |
 | `series_start`, `interval_seconds` | to turn point indices into simulated time |
 
@@ -310,7 +328,7 @@ No run label, scenario, fault config, or evaluation data. The database reader se
 | `load_incident` | Build `InvestigationContext`. |
 | `summarize_telemetry` | Per series: baseline, typical value, shift, lasting change, peak, missing ratio (below). |
 | `inspect_topology` | Find the **most upstream affected component** if all other affected ones lie below it, else the nearest ancestor they share. |
-| `retrieve_runbook` | Match lasting changes as (component type, metric, direction) against runbook symptom tags; top 3 runbooks by number, then share, of symptoms seen. |
+| `retrieve_runbook` | Match lasting changes as (component type, metric, direction) against runbook symptom tags; top 4 runbooks by number, then share, of symptoms seen. `kpi_drift` fits any single metric and explains exactly one change. |
 | `generate_hypotheses` | One proposal per retrieved runbook with its possible root components, plus `no_fault`. |
 | `verify_evidence` | Test the runbook's confirmation checks for each possible root and keep the best one (ties: the component of `inspect_topology`, then nearest to the core). Attach evidence items with stored values. |
 | `check_confidence` | Compute confidence (§6.3); decide abstention. |
@@ -329,8 +347,10 @@ peak      = stored value furthest from the baseline during the incident, in the 
 
 - 180 points, not 60: when a fault gives two incidents, the first must not become the "usual" level of the second.
 - At least 15 points: a spike of a few points is no lasting change, a 10-point fault still is.
+- A series that is silent for more than half of the incident has the change `missing`. That is a symptom of its own, and its evidence has `observed_value: null`.
+- `onset_share`: how much of the strongest change (10-point means) was there when the incident began; it tells a slow change from a sudden one.
 
-A provider only proposes hypotheses. Verification, evidence, and scoring are the same code for every provider, so a proposed cause can never bring its own evidence. An LLM provider (Phase 8) may retry `generate_hypotheses` at most 2 times; on failure the demo provider result is returned with `is_fallback = true`.
+A provider only proposes hypotheses. Verification, evidence, and scoring are the same code for every provider, so a proposed cause can never bring its own evidence. The optional AI providers are described in §6.6.
 
 ### 6.3 Confidence and abstention (agent v1)
 
@@ -362,7 +382,7 @@ When abstaining, `primary_hypothesis` is still reported but `abstained = true`, 
      "at": "2026-01-01T03:12:00Z", "observed_value": 85.0, "baseline_value": 12.0,
      "observation": "Latency rose to 85 ms, usually 12 ms"}
   ],
-  "alternative_hypotheses": ["upstream_congestion", "du_saturation"],
+  "alternative_hypotheses": ["upstream_congestion"],
   "recommended_checks": [{"check_id": "transport.packet_loss", "text": "Inspect packet loss on the link …"}],
   "hypotheses": [
     {"hypothesis": "transport_link_degradation", "title": "Transport link degradation", "summary": "…",
@@ -375,14 +395,14 @@ When abstaining, `primary_hypothesis` is still reported but `abstained = true`, 
   "abstain_reason": null,
   "provider": "demo",
   "is_fallback": false,
-  "agent_version": "agent-demo-1.0.0"
+  "agent_version": "agent-demo-1.1.0"
 }
 ```
 
 - `observed_value` is the stored value at `at`; `baseline_value` is the baseline of §6.2.
 - Evidence of a fault: every lasting change on the root component or below it that matches a symptom of its runbook. Evidence of `no_fault`: what raised the alarm.
 - `affected_components` are the components with evidence, nearest to the core first; empty for `no_fault`.
-- `alternative_hypotheses`: tested ones with at least one satisfied check, best first, then the runbook's `alternatives` that no runbook could test.
+- `alternative_hypotheses`: tested ones with at least one satisfied check, best first, then the runbook's `alternatives` that were not tested.
 - `recommended_checks` use **check IDs from the controlled vocabulary** of the runbooks, so that check relevance can be scored deterministically.
 
 ### 6.5 Runbooks
@@ -393,7 +413,7 @@ Files in `backend/app/services/runbooks/catalog/*.md` with YAML front matter; th
 fault_type: transport_link_degradation
 version: 1
 title: Transport link degradation
-component_type: transport_link          # where the cause would be; absent for no_fault
+component_type: transport_link          # where the cause would be; absent for no_fault and kpi_drift
 symptom_tags: [transport_link:latency_ms:up, transport_link:packet_loss_pct:up, ue_group:latency_ms:up, …]
 confirmation_checks:
   - id: transport.packet_loss
@@ -407,13 +427,37 @@ safe_next_checks:
 
 | Rule | Satisfied when |
 |---|---|
-| `{at: root, metric, change}` | that metric has this lasting change on the suspected component; with `at_least`, its typical value also reaches that level |
+| `{at: root, metric, change}` | that metric has this lasting change on the suspected component; with `at_least` or `at_most`, its typical value also reaches that level; `change: steady` means no lasting change; with `or_silent`, a component that stopped reporting also counts |
 | `{at: users, metric, change}` | the same for more than half of the UE groups below it |
+| `{at: cells / units, metric, change}` | the same for the cells / Radio Units on a path through it |
 | `{incident: short_lived}` | the incident lasted less than 10 points |
 | `{incident: no_lasting_change}` | no series of the context has a lasting change |
 | `{incident: users_unaffected}` | no UE group has lastingly higher latency or packet loss, or lower throughput |
+| `{incident: single_metric}` | exactly one series of the context has a lasting change |
+| `{incident: gradual}` | less than 75 % of the change was there when the incident began |
 
-Runbooks are validated when loaded: metrics must exist for the component type, and every metric rule must also be a symptom tag. Investigations read the files, so a runbook always matches its agent version. The seed script copies them into the `runbooks` table for the public API.
+Runbooks are validated when loaded: metrics must exist for the component type, and every metric rule except `steady` must also be a symptom tag. The tag `any` stands for every metric in its bad direction. `reaches: [upstream, neighbour_cells]` says where symptoms show besides the cause and everything below it. Investigations read the files, so a runbook always matches its agent version. The seed script copies them into the `runbooks` table for the public API.
+
+Similar faults are told apart by conditions that must *not* hold:
+
+| Pair | What decides |
+|---|---|
+| congestion / traffic surge | more active users than usual, and each still gets the usual throughput |
+| RU failure / cell outage | whether the Radio Unit itself is available |
+| interference / congestion | signal quality down with the usual signal strength, instead of high PRB use |
+| DU saturation / slow link | CPU and processing delay of the DU |
+| drift / anything else | a single metric that changed slowly |
+
+### 6.6 Optional AI providers
+
+Gemini and Groq sit behind the same provider interface (`services/investigation/llm.py`). `AI_PROVIDER` chooses one, and it is active only if its key is set; otherwise everything works as if AI did not exist.
+
+- The model gets the lasting changes, the topology, and the public runbooks (all synthetic). It returns up to 4 pairs of (fault type, component) in a fixed JSON schema and nothing else.
+- Unknown fault types and components, and components of the wrong type, are dropped. The rules then verify the rest, so the model can neither add evidence nor put its own words on the page. `no_fault` is always tested too.
+- 12 s timeout and at most 2 retries, for timeouts, 5xx, and unusable answers. Refusals (4xx, for example a used-up quota) are not retried.
+- Every attempt is counted in `ai_usage` before it is made, in one statement that cannot exceed `AI_DAILY_CAP` (per UTC day). Visitors can ask 5 times per hour and IP.
+- If there is no usable answer, the rules propose as usual and the result has `is_fallback = true`. A fallback is stored, but asking again tries the AI again; a real answer is final per incident and agent version, which includes the model name.
+- Called only by the button "Investigate with AI", never by benchmarks.
 
 ---
 
@@ -480,8 +524,9 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - Long operations (`POST /simulations`, `/detect`, `/benchmarks`) return `202 Accepted` with `{ "id": …, "status": "queued" }`; clients poll `/status`.
 - Telemetry response: `{ "component_id", "metric", "interval_seconds", "points": [[iso_ts, value|null], …], "downsampled": bool }`. Downsampling: bucket mean, plus min/max per bucket when `include_range=true`.
 - `POST /simulations` takes `topology_id`, `points` (240 to `MAX_RUN_POINTS`), and an optional `seed` from the visitor range (§12). Unknown fields are rejected.
-- Its optional `scenario` object is write-only: `id`, `target_component_id`, `severity` (default `medium`), `duration_points` (10–180, default 60). Errors: `scenario_not_found`, `component_not_found` (404); `scenario_not_available`, `target_not_eligible`, `fault_window_too_long` (422).
-- `GET /scenarios` returns `{ "items": [...] }` without paging: the public part of all ten scenarios, plus `available` (whether it can be simulated yet).
+- Its optional `scenario` object is write-only: `id`, `target_component_id`, `severity` (default `medium`, or the only one the scenario has), `duration_points` (10–180, default 60). Errors: `scenario_not_found`, `component_not_found` (404); `severity_not_available`, `target_not_eligible`, `fault_window_too_long` (422).
+- `GET /scenarios` returns `{ "items": [...] }` without paging: the public part of all ten scenarios.
+- `POST /simulations` with `"mystery": true` takes no `scenario` or `seed`; `topology_id` may be left out (`demo-medium`).
 - Telemetry requires `component_id` and returns `{ "run_id", "component_key", …, "series": [ … ] }`: one item in the shape above per metric (plus `label` and `unit`), or a single one with `metric=`. `from` and `to` are inclusive. A run that is not completed returns 409 `run_not_completed`.
 - `GET /detectors` lists the detectors with version and settings.
 - `POST /simulations/{id}/detect` takes optional `threshold` and `persistence` for `stat`; running it again replaces the results. It returns the run status, where `status` stays `completed` and `detection_status` is `queued`. Errors (409): `run_not_completed`, `detection_in_progress`.
@@ -489,12 +534,13 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - Telemetry with `include_bounds=true` adds `bounds`: the lowest and highest value `stat` accepts per point (`null` for a side it does not watch).
 - `GET /incidents` is paged, newest run first, and filters by `run_id`, `severity`, `status`, `component_key`, and simulated time (`from`/`to`: incidents active at some moment of the range). `GET /incidents/{id}` adds the affected components and `allowed_statuses`; the evidence is `GET /simulations/{run_id}/detections?incident_id=`.
 - `PATCH /incidents/{id}` takes only `status`. Errors: `incident_not_found` (404, also when the run has expired); `invalid_status_transition`, `showcase_read_only` (409). Detecting on a showcase run is refused with the same code.
-- `POST /incidents/{id}/investigate` takes `{ "provider": "demo" }` (`llm` follows in Phase 8) and answers with the result at once: `{ "id", "incident_id", "created_at", "diagnosis" }`. There is one investigation per incident, agent version, and provider; asking again returns the stored one. `GET /incidents/{id}/investigation` returns the latest one, or 404 `investigation_not_found`. A showcase incident without a stored result returns 409 `showcase_read_only`.
+- `POST /incidents/{id}/investigate` takes `{ "provider": "demo" or "llm" }` and answers with the result at once: `{ "id", "incident_id", "created_at", "diagnosis" }`. There is one investigation per incident, agent version, and provider; asking again returns the stored one. `llm` without a configured AI returns 409 `ai_not_configured`. `GET /incidents/{id}/investigation` returns the latest one, or 404 `investigation_not_found`. A showcase incident without a stored result returns 409 `showcase_read_only`.
 - Incidents carry `investigation`: headline, confidence, and `abstained` of the latest investigation, or `null`.
 - `POST /simulations/{id}/evaluate` answers with the scores and the truth at once: `{ "run_id", "created_at", "scoring_version", "truth", "scores" }`; asking again returns the stored ones. Errors (409): `detection_not_completed`, `investigation_incomplete` (`details.incidents` lists what is left), `showcase_read_only`. `GET /simulations/{id}/evaluation` returns the stored result, or 404 `evaluation_not_found`. Detecting again makes a stored result invalid.
 - `POST /benchmarks` takes `suite` and optional `threshold` and `persistence` for `stat`. Only one benchmark may be unfinished (409 `benchmark_in_progress`); unknown suites return 404 `suite_not_found`. Names are generated, because benchmarks are public. The newest 50 are kept, plus baselines and the showcase.
 - `GET /benchmarks` is paged, newest first; `GET /benchmarks/suites` lists the suites; `GET /benchmarks/{id}` adds configuration, scenarios, and cases. Progress is `completed_cases` of `total_cases`.
 - `GET /benchmarks/{id}/compare?against=` compares with another benchmark, by default the newest other baseline of the suite (404 `baseline_not_found`). Unfinished or failed ones return 409 `benchmark_not_completed`.
+- `GET /ai` returns `{ "enabled", "provider", "model", "daily_cap", "remaining_today" }`.
 - `GET /runbooks` returns `{ "items": [...] }` with the newest version per fault type; `GET /runbooks/{id}` one of them, or 404 `runbook_not_found`.
 - `GET /topologies/{id}/graph` and `GET /components/{id}` take an optional `run_id` for the status of components in that run; a run of another topology returns 422 `run_topology_mismatch`.
 - Rate limits return 429 `rate_limited`; a full demo returns 503 `run_capacity_reached`.
@@ -517,8 +563,8 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 | Artifact | Format | Bump when |
 |---|---|---|
 | Simulator | `sim-MAJOR.MINOR.PATCH` | Any change that alters output for identical inputs ⇒ MINOR (or MAJOR if seeding changes) |
-| Detectors | `stat-x.y.z`, `iforest-x.y.z`, `gap-x.y.z` | Algorithm, defaults, or training-set change |
-| Agent | `agent-demo-x.y.z`, `agent-gemini-x.y.z` | Pipeline, prompt, confidence formula, or runbook change |
+| Detectors | `stat-x.y.z`, `iforest-x.y.z`, `gap-x.y.z`, `drift-x.y.z` | Algorithm, defaults, or training-set change |
+| Agent | `agent-demo-x.y.z`, `agent-llm-x.y.z (model)` | Pipeline, prompt, confidence formula, or runbook change |
 | Scoring | `score-x.y.z` | Any rule of §5.5 or §7 changes; benchmarks with different versions are not comparable |
 | Runbooks | integer `version` per fault type | Content change |
 | Scenario suite | `slice-v1`, `full-v1` | Any case added/removed/changed |

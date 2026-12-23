@@ -96,6 +96,7 @@ $env:DIRECT_DATABASE_URL = "<direct neon url>"
 alembic upgrade head
 python -m scripts.seed            # topologies, scenarios, runbooks
 python -m scripts.benchmark --save-as-baseline   # what later benchmarks are compared with
+python -m scripts.benchmark --suite full-v1 --save-as-baseline
 python -m scripts.seed --showcase # Phase 11: showcase run + benchmark
 ```
 
@@ -117,7 +118,8 @@ DEMO_MODE=true
 AI_PROVIDER=demo            # demo | gemini | groq
 GEMINI_API_KEY=
 GROQ_API_KEY=
-AI_DAILY_CAP=20
+AI_MODEL=                   # optional; default gemini-3.5-flash-lite or openai/gpt-oss-20b
+AI_DAILY_CAP=20             # requests per UTC day, retries included; keep it below the provider's free quota
 ABSTAIN_THRESHOLD=0.5
 # RENDER_GIT_COMMIT is set by Render itself and recorded with every benchmark.
 MAX_RUN_POINTS=720

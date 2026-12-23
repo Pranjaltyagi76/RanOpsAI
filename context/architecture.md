@@ -117,9 +117,9 @@ backend/app/
     ├── topology/              # seeded blueprints, graph traversal, cached reads
     ├── simulation/            # normal generator, run lifecycle, telemetry repository
     ├── faults/                # scenarios (public part), templates (hidden part), injector
-    ├── detection/             # stat, iforest, gap, engine (all three in memory), job + results
+    ├── detection/             # stat, drift, iforest, gap, engine (all in memory), job + results
     ├── incidents/             # grouping, title + summary, storage, status changes, component status
-    ├── investigation/         # context, series summaries, reasoning, providers, LangGraph graph, storage
+    ├── investigation/         # context, series summaries, reasoning, providers (rules, optional AI), AI quota, LangGraph graph, storage
     ├── runbooks/              # catalog/*.md, validation, keyword retrieval, seeded copies
     ├── evaluation/            # writer (port), repository, detection matching, scoring, summaries, storage
     ├── benchmarks/            # suites, orchestrator (one case in memory), job + storage, comparison
@@ -228,6 +228,7 @@ Conventions:
 | Errors | `AppError(code, message, status)` → global handler → error envelope; unexpected errors → 500 with generic message |
 | Rate limiting | slowapi keyed by client IP (respect `X-Forwarded-For` from Render's proxy) |
 | CORS | `CORS_ORIGINS` exact + `CORS_ORIGIN_REGEX` for Vercel previews |
+| AI (optional) | proposes causes only, the rules verify them; key in the backend only, daily cap, fallback to the rules ([`system_design.md` §6.6](system_design.md)) |
 | Compression | `GZipMiddleware(minimum_size=1024)` |
 | Timing | middleware adds `X-Process-Time` header and logs it (input to performance review) |
 | Security | request size limit, admin token compare with `secrets.compare_digest`, no secrets in responses |
@@ -269,3 +270,4 @@ Conventions:
 | ADR-10 | `/health` without DB | Keep-warm pings must not keep Neon awake (compute-hour budget) | DB-backed health check |
 | ADR-11 | HTML reports + print CSS | No heavy PDF libraries on a 512 MB instance | WeasyPrint/Playwright PDF on server |
 | ADR-12 | Seed and showcase computed on the developer machine | Heavy one-off work never runs on the free instance | Seeding on server startup |
+| ADR-13 | An AI only names explanations to test | It cannot invent evidence, no model text reaches the page, and wrong proposals simply fail their checks | Free-text diagnosis by the model |

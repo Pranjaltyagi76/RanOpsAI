@@ -124,5 +124,10 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-12-23 | 7 | 6191ea8 | local-windows, local PostgreSQL 16 | PB-10 | benchmark list p95 8 ms, detail 9 ms, comparison 10 ms, stored evaluation 9 ms (20 warm requests each); evaluating once 72 ms | ✅ | `X-Process-Time` |
 | 2026-12-23 | 7 | 6191ea8 | local PostgreSQL 16 | PB-13 | about 24 KB of case rows per benchmark | ✅ | At most 50 benchmarks are kept, plus baselines |
 | 2026-12-23 | 7 | 6191ea8 | local build | PB-15 | 113 KB gzip main chunk; benchmark pages 2 KB and 4 KB, loaded on demand | ✅ |  |
+| 2026-12-23 | 8 | c2911e6 | local-windows, local PostgreSQL 16 | PB-09 | 12.9 s for `full-v1` as a server job, model already trained; about 22 s for `scripts.benchmark --suite full-v1`, which trains it first | — | Not the free instance; measure on Render |
+| 2026-12-23 | 8 | c2911e6 | local-windows, local PostgreSQL 16 | PB-06 | 0.65 s with the new drift detector and incident creation (4 default `demo-medium` runs, polled every 0.3 s); 7.8 s for the first one, which trains the model | — | Not the free instance; measure on Render |
+| 2026-12-23 | 8 | c2911e6 | local-windows, local PostgreSQL 16 | PB-08 | 44–76 ms (8 investigations with ten runbooks); 1.4 s for the first one, which loads LangGraph | ✅ | AI answers not measured: no key |
+| 2026-12-23 | 8 | c2911e6 | local-windows (no Docker) | PB-02 | 239 MB peak working set after simulating, detecting, investigating, and one `full-v1` benchmark | ✅ | Without AI requests. Indicative only |
+| 2026-12-23 | 8 | c2911e6 | local build | PB-15 | 113 KB gzip main chunk | ✅ |  |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.
