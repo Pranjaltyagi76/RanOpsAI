@@ -1,0 +1,59 @@
+"""Benchmark suites (context/benchmark.md §2). A published suite never changes."""
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+
+from app.core.enums import FaultSeverity
+from app.services.faults.injector import FaultConfig
+from app.services.faults.scenarios import SCENARIOS_BY_ID
+from app.services.simulation.generator import SimTopology
+from app.services.topology.blueprints import DEMO_MEDIUM, DEMO_SMALL, TopologyBlueprint
+
+POINTS = 360
+FAULT_START = 180
+FAULT_POINTS = 60
+
+
+@dataclass(frozen=True)
+class Suite:
+    name: str
+    scenario_ids: tuple[str, ...]
+    blueprints: tuple[TopologyBlueprint, ...]
+    seeds: range
+
+
+@dataclass(frozen=True)
+class Case:
+    topology: SimTopology
+    seed: int
+    fault: FaultConfig
+    points: int = POINTS
+
+
+SLICE_V1 = Suite(
+    "slice-v1",
+    ("backhaul_degradation", "cell_congestion", "normal_variation"),
+    (DEMO_SMALL, DEMO_MEDIUM),
+    range(1, 6),
+)
+
+
+def cases(suite: Suite) -> Iterator[Case]:
+    severities = list(FaultSeverity)
+    for scenario_id in suite.scenario_ids:
+        for blueprint in suite.blueprints:
+            topology = SimTopology.from_blueprint(blueprint)
+            targets = sorted(
+                c.key
+                for c in topology.components
+                if SCENARIOS_BY_ID[scenario_id].accepts(c.component_type, c.link_type)
+            )
+            for seed in suite.seeds:
+                fault = FaultConfig(
+                    scenario_id=scenario_id,
+                    target_key=targets[(seed - 1) % len(targets)],
+                    severity=severities[seed % 3],
+                    start=FAULT_START,
+                    end=FAULT_START + FAULT_POINTS,
+                )
+                yield Case(topology, seed, fault)

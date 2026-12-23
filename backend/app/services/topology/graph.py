@@ -36,6 +36,10 @@ class TopologyGraph[NodeT: Hashable]:
         except nx.NetworkXNoPath:
             return None
 
+    def on_one_path(self, a: NodeT, b: NodeT) -> bool:
+        """Whether one node depends on the other: traffic to the UEs passes through both."""
+        return nx.has_path(self._graph, a, b) or nx.has_path(self._graph, b, a)
+
     @staticmethod
     def _reachable(graph: nx.DiGraph, node: NodeT) -> dict[NodeT, int]:
         distances = dict(nx.single_source_shortest_path_length(graph, node))
