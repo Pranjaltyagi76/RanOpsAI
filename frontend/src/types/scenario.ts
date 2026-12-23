@@ -12,6 +12,4 @@ export interface Scenario {
   target_component_types: ComponentType[]
   /** Empty: any link type will do. */
   target_link_types: LinkType[]
-  /** False: defined, but it cannot be simulated yet. */
-  available: boolean
 }

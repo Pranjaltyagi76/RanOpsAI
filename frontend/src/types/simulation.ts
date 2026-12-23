@@ -29,6 +29,11 @@ export interface SimulationRun {
   detected_at: string | null
 }
 
+/** The server picks everything and keeps it to itself. */
+export interface MysteryCreate {
+  mystery: true
+}
+
 export interface SimulationCreate {
   topology_id: string
   points: number

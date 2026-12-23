@@ -3,7 +3,7 @@ import type { ComponentType } from './topology'
 /** Mirrors backend `app/schemas/detection.py`. */
 
 export type IncidentSeverity = 'low' | 'medium' | 'high' | 'critical'
-export type DetectorName = 'stat' | 'iforest' | 'gap'
+export type DetectorName = 'stat' | 'iforest' | 'gap' | 'drift'
 
 export interface DetectionFeature {
   metric: string

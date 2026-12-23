@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { aiStatusQuery } from '@/features/investigation/queries'
 import { useBackendWarmup } from '@/hooks/useBackendWarmup'
 import { API_BASE_URL, apiFetch } from '@/lib/api'
 import type { ReadinessResponse } from '@/types/api'
@@ -18,6 +19,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
     </div>
   )
 }
+
+const AI_LABEL = { gemini: 'Google Gemini', groq: 'Groq' } as const
 
 const STATUS_BADGE = {
   checking: <Badge variant="secondary">Checking…</Badge>,
@@ -35,6 +38,11 @@ export default function AboutPage() {
     queryFn: ({ signal }) => apiFetch<ReadinessResponse>('/health/ready', { signal }),
     enabled: false,
     retry: false,
+  })
+  // Also counts in the database, so it waits for the same request.
+  const ai = useQuery({
+    ...aiStatusQuery,
+    enabled: readiness.isSuccess && health !== undefined && health.ai_provider !== 'demo',
   })
 
   return (
@@ -59,7 +67,21 @@ export default function AboutPage() {
               <Row label="Version">{health?.version ?? '—'}</Row>
               <Row label="Environment">{health?.environment ?? '—'}</Row>
               <Row label="Demo mode">{health ? (health.demo_mode ? 'On' : 'Off') : '—'}</Row>
-              <Row label="Investigation provider">{health?.ai_provider ?? '—'}</Row>
+              <Row label="AI">
+                {!health
+                  ? '—'
+                  : health.ai_provider === 'demo'
+                    ? 'Not set up. Fixed rules do all the work.'
+                    : AI_LABEL[health.ai_provider]}
+              </Row>
+              {ai.data?.enabled && (
+                <>
+                  <Row label="AI model">{ai.data.model}</Row>
+                  <Row label="AI requests left today">
+                    {ai.data.remaining_today} of {ai.data.daily_cap}
+                  </Row>
+                </>
+              )}
             </dl>
             <Button
               variant="outline"

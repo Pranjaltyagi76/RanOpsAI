@@ -9,6 +9,7 @@ const DETECTOR_LABEL: Record<DetectorName, string> = {
   stat: 'Statistical',
   iforest: 'Isolation Forest',
   gap: 'Data gap',
+  drift: 'Slow drift',
 }
 
 const HEAD_CLASS = 'px-4 py-3 text-left font-medium whitespace-nowrap'

@@ -62,7 +62,7 @@ export function DetectionPanel({ run }: { run: SimulationRun }) {
             <p className="max-w-2xl text-sm text-muted-foreground">
               {run.detection_status === 'failed'
                 ? 'The last detection did not finish. You can start it again.'
-                : 'Three detectors search the telemetry of this run for unusual behaviour. They see only the data, not what was injected.'}
+                : 'Four detectors search the telemetry of this run for unusual behaviour. They see only the data, not what was injected.'}
             </p>
             <Button disabled={start.isPending} onClick={() => start.mutate()}>
               <ScanSearch aria-hidden />

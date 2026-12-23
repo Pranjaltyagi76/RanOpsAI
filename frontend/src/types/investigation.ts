@@ -7,7 +7,8 @@ export interface Evidence {
   unit: string
   /** Simulated time of the observed value. */
   at: string
-  observed_value: number
+  /** null: nothing was reported. */
+  observed_value: number | null
   /** Median before the incident. */
   baseline_value: number
   observation: string

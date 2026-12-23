@@ -6,6 +6,7 @@ import { Loading } from '@/components/Loading'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import type { IncidentDetail } from '@/types/incident'
+import { AskAi } from './AskAi'
 import { DiagnosisView } from './DiagnosisView'
 import { investigationQuery, useInvestigate } from './queries'
 
@@ -36,7 +37,7 @@ function StartInvestigation({ incidentId }: { incidentId: string }) {
             troubleshooting runbooks. No AI is involved, so the same incident always gives the same
             answer.
           </p>
-          <Button disabled={investigate.isPending} onClick={() => investigate.mutate()}>
+          <Button disabled={investigate.isPending} onClick={() => investigate.mutate('demo')}>
             {investigate.isPending ? (
               <LoaderCircle className="animate-spin" aria-hidden />
             ) : (
@@ -46,6 +47,7 @@ function StartInvestigation({ incidentId }: { incidentId: string }) {
           </Button>
         </div>
         {investigate.isError && <ErrorState error={investigate.error} />}
+        <AskAi incidentId={incidentId} />
       </CardContent>
     </Card>
   )

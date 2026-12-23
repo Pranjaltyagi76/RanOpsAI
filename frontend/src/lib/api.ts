@@ -77,8 +77,9 @@ export async function apiFetch<T>(
 
 const send =
   (method: 'POST' | 'PATCH') =>
-  <T>(path: string, body: unknown): Promise<T> =>
+  <T>(path: string, body: unknown, init?: ApiRequestInit): Promise<T> =>
     apiFetch<T>(path, {
+      ...init,
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

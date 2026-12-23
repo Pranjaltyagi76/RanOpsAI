@@ -16,6 +16,7 @@ import { useBackendReady } from '@/hooks/useBackendWarmup'
 import { formatDuration } from '@/lib/format'
 import type { FaultSeverity, Scenario } from '@/types/scenario'
 import type { TopologySummary } from '@/types/topology'
+import { MysteryCard } from './MysteryCard'
 import { useStartSimulation } from './queries'
 
 const LENGTHS = [
@@ -50,7 +51,7 @@ function SimulationForm({
   const [topologyId, setTopologyId] = useState(topologies.at(-1)?.id ?? '')
   const [scenarioId, setScenarioId] = useState(params.get('scenario') ?? '')
   const [chosenTarget, setChosenTarget] = useState('')
-  const [severity, setSeverity] = useState<FaultSeverity>('medium')
+  const [chosenSeverity, setChosenSeverity] = useState<FaultSeverity>('medium')
   const [chosenDuration, setChosenDuration] = useState(60)
   const [points, setPoints] = useState(360)
   const [seed, setSeed] = useState('')
@@ -63,6 +64,9 @@ function SimulationForm({
     ? (graph.data?.nodes.filter((component) => canTarget(scenario, component)) ?? [])
     : []
   const target = targets.find((component) => component.id === chosenTarget) ?? targets[0]
+  const severity = scenario?.severity_options.includes(chosenSeverity)
+    ? chosenSeverity
+    : (scenario?.severity_options[0] ?? chosenSeverity)
   const durations = DURATIONS.filter((duration) => WARMUP_POINTS + duration <= points)
   const duration = Math.min(chosenDuration, durations.at(-1) ?? chosenDuration)
 
@@ -145,7 +149,7 @@ function SimulationForm({
                 <Field label="Severity">
                   <Select
                     value={severity}
-                    onChange={(event) => setSeverity(event.target.value as FaultSeverity)}
+                    onChange={(event) => setChosenSeverity(event.target.value as FaultSeverity)}
                   >
                     {scenario.severity_options.map((option) => (
                       <option key={option} value={option}>
@@ -229,10 +233,10 @@ export default function NewSimulationPage() {
           No topologies yet. Seed the database with <code>python -m scripts.seed</code>.
         </p>
       ) : (
-        <SimulationForm
-          topologies={topologies.data.items}
-          scenarios={scenarios.data.items.filter((scenario) => scenario.available)}
-        />
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,24rem)]">
+          <SimulationForm topologies={topologies.data.items} scenarios={scenarios.data.items} />
+          <MysteryCard />
+        </div>
       )}
     </>
   )

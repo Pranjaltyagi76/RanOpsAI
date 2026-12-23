@@ -2,7 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query
 
 import { apiFetch, apiPost } from '@/lib/api'
 import type { Page } from '@/types/api'
-import type { JobStatus, SimulationCreate, SimulationRun } from '@/types/simulation'
+import type { JobStatus, MysteryCreate, SimulationCreate, SimulationRun } from '@/types/simulation'
 
 const POLL_MS = 1_500
 
@@ -30,7 +30,8 @@ export const simulationQuery = (runId: string) =>
 export function useStartSimulation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: SimulationCreate) => apiPost<SimulationRun>('/api/v1/simulations', body),
+    mutationFn: (body: SimulationCreate | MysteryCreate) =>
+      apiPost<SimulationRun>('/api/v1/simulations', body),
     onSuccess: (run) => {
       queryClient.setQueryData(simulationQuery(run.id).queryKey, run)
       return queryClient.invalidateQueries({ queryKey: simulationsQuery.queryKey })

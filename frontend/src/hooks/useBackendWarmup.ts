@@ -46,6 +46,12 @@ export function useBackendWarmup() {
   return { status, health: query.data, error: query.error, retry: query.refetch }
 }
 
+/** Whether the server has an AI. Known from `/health`, so asking does not wake the database. */
+export function useAiEnabled(): boolean {
+  const { data } = useQuery(healthQueryOptions)
+  return data !== undefined && data.ai_provider !== 'demo'
+}
+
 /** Gate for data queries: `useQuery({ ..., enabled: useBackendReady() })`. */
 export function useBackendReady(): boolean {
   return useQuery(healthQueryOptions).isSuccess

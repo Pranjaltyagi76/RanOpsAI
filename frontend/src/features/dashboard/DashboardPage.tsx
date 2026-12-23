@@ -9,7 +9,7 @@ import { type PhaseStatus, ROADMAP } from './roadmap'
 const WORKFLOW = [
   ['Simulate', 'A small 5G / Open RAN topology produces deterministic synthetic telemetry.'],
   ['Inject', 'A controlled fault — or a blind Mystery incident — alters the telemetry.'],
-  ['Detect', 'Robust statistics, Isolation Forest, and a data-gap detector flag anomalies.'],
+  ['Detect', 'Robust statistics, Isolation Forest, a drift check, and a data-gap detector flag anomalies.'],
   ['Group', 'Related detections are grouped into incidents using topology and time.'],
   ['Investigate', 'An evidence-grounded workflow proposes a root cause, or abstains.'],
   ['Evaluate', 'The diagnosis is scored against hidden ground truth it never saw.'],

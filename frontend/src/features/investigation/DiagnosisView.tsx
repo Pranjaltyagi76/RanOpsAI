@@ -12,6 +12,7 @@ import {
   readable,
 } from '@/lib/format'
 import type { CheckResult, Diagnosis, Hypothesis, Investigation } from '@/types/investigation'
+import { AskAi } from './AskAi'
 
 const HEAD_CLASS = 'py-2 pr-3 text-left font-medium whitespace-nowrap last:pr-0'
 const CELL_CLASS = 'py-2 pr-3 whitespace-nowrap last:pr-0'
@@ -110,8 +111,9 @@ function EvidenceTable({ evidence }: { evidence: Diagnosis['evidence'] }) {
                 </td>
                 <td className={CELL_CLASS}>{item.metric_label}</td>
                 <td className={`${CELL_CLASS} tabular-nums`}>
-                  {formatNumber(Number(item.observed_value.toPrecision(4)))}
-                  {unit}
+                  {item.observed_value === null
+                    ? 'No data'
+                    : `${formatNumber(Number(item.observed_value.toPrecision(4)))}${unit}`}
                 </td>
                 <td className={`${CELL_CLASS} text-muted-foreground tabular-nums`}>
                   {formatNumber(Number(item.baseline_value.toPrecision(4)))}
@@ -184,8 +186,7 @@ export function DiagnosisView({ investigation }: { investigation: Investigation 
             </div>
             {untested.length > 0 && (
               <p className="text-sm text-muted-foreground">
-                Not tested, because there is no runbook for it yet:{' '}
-                {untested.map(readable).join(', ')}.
+                Also possible, but not tested: {untested.map(readable).join(', ')}.
               </p>
             )}
           </Part>
@@ -199,9 +200,22 @@ export function DiagnosisView({ investigation }: { investigation: Investigation 
           </ul>
         </Part>
 
+        {diagnosis.is_fallback && (
+          <p className="text-sm">
+            The AI gave no usable answer, so the fixed rules picked the explanations as usual.
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
-          Rule-based, {diagnosis.agent_version}, {formatDateTime(investigation.created_at)}.
+          {diagnosis.is_fallback
+            ? 'Rule-based'
+            : diagnosis.provider === 'demo'
+              ? `Rule-based, ${diagnosis.agent_version}`
+              : `Explanations picked by an AI and checked by fixed rules, ${diagnosis.agent_version}`}
+          , {formatDateTime(investigation.created_at)}.
         </p>
+        {(diagnosis.provider === 'demo' || diagnosis.is_fallback) && (
+          <AskAi incidentId={investigation.incident_id} />
+        )}
       </CardContent>
     </Card>
   )
