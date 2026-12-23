@@ -81,7 +81,7 @@ The core architectural idea: split the backend into the part that **knows the tr
 - The scenario library is served by `services/simulation/scenarios.py`, so its router does not need `faults`.
 - `services/evaluation/repository.py` is the only code that reads the `evaluation` schema.
 - `tests/architecture/test_import_boundaries.py` parses imports (AST) and enforces this table.
-- `tests/architecture/test_no_leak.py` asserts that public responses are the same whatever was injected and declare no hidden field. From Phase 6 it also serializes the investigation context for every scenario and asserts no hidden values appear.
+- `tests/architecture/test_no_leak.py` asserts that public responses are the same whatever was injected and declare no hidden field. It also serializes the investigation context for every scenario, asserts that no hidden value appears in it, and that an investigation never queries hidden tables or the run label.
 
 > Ground truth is hidden from the inference pipeline and public API — not from people reading the source code. The fault catalogue lives in the repo.
 
@@ -118,15 +118,16 @@ backend/app/
     ├── faults/                # scenarios (public part), templates (hidden part), injector
     ├── detection/             # stat, iforest, gap, engine (all three in memory), job + results
     ├── incidents/             # grouping, title + summary, storage, status changes, component status
-    ├── investigation/         # context builder, providers, LangGraph graph
-    ├── runbooks/              # catalogue loader, keyword retrieval
+    ├── investigation/         # context, series summaries, reasoning, providers, LangGraph graph, storage
+    ├── runbooks/              # catalog/*.md, validation, keyword retrieval, seeded copies
     ├── evaluation/            # writer (port), repository, detection matching + metrics, scorers
     ├── benchmarks/            # suites, orchestrator, comparison
     ├── reports/               # HTML rendering (Jinja2 templates + print CSS)
     └── jobs/                  # JobRunner, startup recovery, cleanup
 
-backend/scripts/seed.py        # idempotent upsert of blueprints and scenario definitions (public + hidden part)
+backend/scripts/seed.py        # idempotent upsert of blueprints, scenario definitions (public + hidden part), and runbooks
 backend/scripts/measure_detection.py   # detection quality on the slice-v1 cases, in memory
+backend/scripts/measure_investigation.py   # diagnoses on the slice-v1 cases, in memory
 ```
 
 ---
@@ -151,7 +152,7 @@ UI ──POST /simulations/{id}/detect──▶ detection.run(run_id)  (job)
                                      incidents.replace_incidents() → incidents (same job and transaction)
 UI ──PATCH /incidents/{id}──▶ incidents.set_status()
 UI ──POST /incidents/{id}/investigate──▶ investigation.investigate(incident_id, provider)
-                                     context builder (whitelist) → LangGraph → investigations
+                                     context.load (whitelist) → LangGraph → investigations (within the request)
 UI ──POST /simulations/{id}/evaluate──▶ evaluation.evaluate(run_id)
                                      repository reads ground truth + diagnosis → evaluation_results
 UI ──GET /simulations/{id}/evaluation──▶ scores (+ reveal scenario for Mystery runs)
@@ -242,11 +243,11 @@ Conventions:
 | telemetry_series | simulation | simulation | detection, investigation, api |
 | detection_results | detection | detection | incidents, investigation, api |
 | incidents | incidents | incidents (called by the detection job and the API) | investigation, api |
-| investigations | investigation | investigation | evaluation, api |
+| investigations | investigation | investigation | evaluation, incidents (latest conclusion), api |
 | evaluation.* | evaluation | evaluation.writer | evaluation.repository only |
 | evaluation_results | evaluation | evaluation | api (after evaluation) |
 | benchmark_runs, benchmark_case_results | benchmarks | benchmarks | api |
-| runbooks | runbooks | seed script | investigation, api |
+| runbooks | runbooks | seed script | api (investigations read the catalogue files) |
 | ai_usage | investigation | investigation | investigation, api (remaining quota) |
 
 ---

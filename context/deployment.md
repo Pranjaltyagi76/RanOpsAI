@@ -94,7 +94,7 @@ Put Render and Neon in the same geography to minimise DB latency:
 cd backend
 $env:DIRECT_DATABASE_URL = "<direct neon url>"
 alembic upgrade head
-python -m scripts.seed            # topologies, scenarios (runbooks from Phase 6)
+python -m scripts.seed            # topologies, scenarios, runbooks
 python -m scripts.seed --showcase # Phase 11: showcase run + benchmark
 ```
 

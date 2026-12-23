@@ -19,7 +19,7 @@
 | 3 | Fault injection (slice: 3 scenarios) | 🔄 In progress | 2026-12-22 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 4 | Detection | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 5 | Incidents | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
-| 6 | Investigation (deterministic) | ⏳ | | | |
+| 6 | Investigation (deterministic) | 🔄 In progress | 2026-12-23 | | Built and verified locally; acceptance on the deployed app waits for Phase 0 deployment |
 | 7 | Evaluation + benchmarks (slice complete) | ⏳ | | | |
 | 8 | Remaining scenarios + Mystery + optional AI | ⏳ | | | |
 | 9 | Reports + polish | ⏳ | | | |
@@ -226,13 +226,29 @@ Remaining issues:   Runs detected before migration 0004 have detections but no i
 ## Phase 6 — Investigation (deterministic)
 
 Tasks
-- [ ] Runbooks for slice fault types (+ `no_fault`), controlled check-ID vocabulary.
-- [ ] Context builder (whitelist) · LangGraph graph with 8 nodes (lazy import) · `DemoInvestigationProvider`.
-- [ ] Confidence + abstention (agent v1) · diagnosis schema validation.
-- [ ] Investigation API + investigation detail page.
+- [x] Runbooks for slice fault types (+ `no_fault`), controlled check-ID vocabulary.
+- [x] Context builder (whitelist) · LangGraph graph with 8 nodes (lazy import) · `DemoInvestigationProvider`.
+- [x] Confidence + abstention (agent v1) · diagnosis schema validation.
+- [x] Investigation API + investigation detail page.
 
 Tests: evidence values match stored data · leak test over all slice scenarios · abstains on ambiguous input · schema validity.
 Acceptance: diagnosis evidence maps to stored observations; no hidden truth in inference.
+
+Phase report (2026-12-23):
+
+```text
+Changed files:      runbook catalogue and retrieval, eight-step LangGraph workflow, investigation
+                    and runbook APIs, investigation section on the incident page, leak test
+Commands run:       ruff, pytest, alembic check, measure_investigation, oxlint, tsc, vite build,
+                    browser check (desktop + mobile)
+Results:            228 tests pass on PostgreSQL 16; first diagnoses are in benchmark.md
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   A second, short incident at the end of a congestion fault can be judged
+                    "no fault" (4 of 103 with visitor seeds).
+                    The first investigation after a start loads LangGraph (4.9 s locally); time it
+                    on Render.
+                    Databases seeded before this phase need the seed script again for /runbooks.
+```
 
 ---
 

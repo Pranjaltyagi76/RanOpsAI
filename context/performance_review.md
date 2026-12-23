@@ -114,5 +114,10 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-12-23 | 5 | f4e6eb6 | local-windows, local PostgreSQL 16 | PB-06 | 0.48–0.53 s with incident creation (3 repeats on one `demo-medium` run); 12.6 s for the first detection after a start, which trains the model | — | Not the free instance; measure on Render |
 | 2026-12-23 | 5 | f4e6eb6 | local-windows, local PostgreSQL 16 | PB-10 | incident list p95 16 ms, incident detail p95 18 ms, topology graph with a run p95 18 ms (20 warm requests each) | ✅ | `X-Process-Time` |
 | 2026-12-23 | 5 | f4e6eb6 | local build | PB-15 | 113 KB gzip main chunk; incident list 4 KB, incident detail 3 KB, loaded on demand | ✅ | The detail page also loads the shared topology and chart chunks |
+| 2026-12-23 | 6 | 27d54d0 | local-windows, local PostgreSQL 16 | PB-08 | p50 33 ms (congestion, 4 evidence items) and 58 ms (backhaul, 12 items), max 61 ms (10 repeats each); 4.9 s for the first one after a start, which loads LangGraph | ✅ | Loading may take much longer on 0.1 CPU; measure on Render |
+| 2026-12-23 | 6 | 27d54d0 | local-windows (no Docker) | PB-02 | 244 MB peak working set after simulating, detecting, and investigating | ✅ | LangGraph adds about 44 MB, only once somebody investigates. Indicative only |
+| 2026-12-23 | 6 | 27d54d0 | local-windows, local PostgreSQL 16 | PB-10 | incident list max 10 ms, incident detail max 9 ms, stored investigation max 8 ms (12 warm requests each) | ✅ | `X-Process-Time` |
+| 2026-12-23 | 6 | 27d54d0 | local-windows, local PostgreSQL 16 | PB-12 | about 4–8 KB per stored diagnosis | ✅ | As JSON text |
+| 2026-12-23 | 6 | 27d54d0 | local build | PB-15 | 113 KB gzip main chunk; incident detail with investigation 5 KB, loaded on demand | ✅ |  |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.

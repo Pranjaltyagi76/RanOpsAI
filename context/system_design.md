@@ -292,86 +292,128 @@ Incident status: `open → investigating | resolved`, `investigating → open | 
 
 ### 6.1 Context (input whitelist)
 
-```python
-class InvestigationContext(BaseModel):
-    incident: IncidentView              # id, window, severity, component keys, detections
-    series: dict[SeriesKey, SeriesView] # only series of incident components + 1-hop neighbours
-    topology: TopologyView              # nodes, edges, types, link types
-    runbooks: list[RunbookView]         # retrieved by keyword
-```
+`InvestigationContext` (`services/investigation/context.py`) holds only:
 
-No run label, scenario, fault config, or evaluation data — enforced by construction and by the leak test.
+| Part | Content |
+|---|---|
+| `incident` | display id and its detections (component, metrics, detector, window) |
+| `series` | telemetry of the affected components, their direct neighbours, and every UE group below them (a transport fault hurts users many hops away) |
+| `components`, `edges` | the topology: keys, types, link types |
+| `series_start`, `interval_seconds` | to turn point indices into simulated time |
+
+No run label, scenario, fault config, or evaluation data. The database reader selects single columns, never whole run records. The leak test checks the content for every scenario, records all SQL of an investigation, and repeats it after the hidden rows are deleted.
 
 ### 6.2 Pipeline (LangGraph nodes)
 
 | Node | Deterministic behaviour (demo provider) |
 |---|---|
 | `load_incident` | Build `InvestigationContext`. |
-| `summarize_telemetry` | Per series: baseline (pre-incident median), peak deviation, direction, duration, missing ratio. |
-| `inspect_topology` | Find the **most upstream anomalous component** (closest common ancestor of anomalous components that is itself anomalous, else the LCA). |
-| `retrieve_runbook` | Keyword match of anomalous (component type, metric, direction) triples against runbook symptom tags; top 3 runbooks. |
-| `generate_hypotheses` | One hypothesis per retrieved runbook + `no_fault`. |
-| `verify_evidence` | Evaluate each runbook's confirmation checks against summaries; attach evidence items with real observed/baseline values. |
+| `summarize_telemetry` | Per series: baseline, typical value, shift, lasting change, peak, missing ratio (below). |
+| `inspect_topology` | Find the **most upstream affected component** if all other affected ones lie below it, else the nearest ancestor they share. |
+| `retrieve_runbook` | Match lasting changes as (component type, metric, direction) against runbook symptom tags; top 3 runbooks by number, then share, of symptoms seen. |
+| `generate_hypotheses` | One proposal per retrieved runbook with its possible root components, plus `no_fault`. |
+| `verify_evidence` | Test the runbook's confirmation checks for each possible root and keep the best one (ties: the component of `inspect_topology`, then nearest to the core). Attach evidence items with stored values. |
 | `check_confidence` | Compute confidence (§6.3); decide abstention. |
 | `format_diagnosis` | Produce the structured diagnosis; validate with Pydantic. |
 
-Bounded retries: an LLM provider may retry `generate_hypotheses`/`verify_evidence` at most 2 times; on failure the demo provider result is returned with `is_fallback = true`.
+Series summary (*initial defaults*):
+
+```text
+baseline  = median of up to 180 points before the incident
+spread    = max(1.4826 · MAD, 0.01 · |baseline|, 1e-6)       over the same points
+typical   = median from the incident's start to its end, over at least 15 points
+shift     = (typical − baseline) / spread
+change    = up if shift ≥ 2, down if shift ≤ −2, else none    ("lasting change")
+peak      = stored value furthest from the baseline during the incident, in the direction of the change
+```
+
+- 180 points, not 60: when a fault gives two incidents, the first must not become the "usual" level of the second.
+- At least 15 points: a spike of a few points is no lasting change, a 10-point fault still is.
+
+A provider only proposes hypotheses. Verification, evidence, and scoring are the same code for every provider, so a proposed cause can never bring its own evidence. An LLM provider (Phase 8) may retry `generate_hypotheses` at most 2 times; on failure the demo provider result is returned with `is_fallback = true`.
 
 ### 6.3 Confidence and abstention (agent v1)
 
 ```text
 coverage    = satisfied confirmation checks / total confirmation checks   (primary hypothesis)
 margin      = min(1, (score_1 − score_2) / 0.5)                            (score = coverage per hypothesis)
-completeness= 1 − missing ratio across evidence series
+completeness= 1 − mean missing ratio of the evidence series during the incident
 confidence  = 0.6 · coverage + 0.3 · margin + 0.1 · completeness
 
 abstain if confidence < ABSTAIN_THRESHOLD (0.5) or (score_1 − score_2) < 0.1
 ```
 
-When abstaining, `primary_hypothesis` is still reported but `abstained = true`. `no_fault` with coverage ≥ others ⇒ diagnosis "no fault detected" (not an abstention).
+When abstaining, `primary_hypothesis` is still reported but `abstained = true`, with an `abstain_reason`, and the checks of the runner-up are recommended too.
+
+`no_fault` wins a tie and the rule about the lead does not apply to it: its diagnosis is "no fault detected", not an abstention. Two exceptions, because an all-clear must be earned: it abstains if its confidence is below the threshold, or if a fault has at least half of its checks satisfied.
 
 ### 6.4 Diagnosis schema
 
 ```json
 {
   "incident_id": "INC-0001",
+  "headline": "Transport link degradation on LINK-BH-01",
   "primary_hypothesis": "transport_link_degradation",
   "root_component": "LINK-BH-01",
-  "affected_components": ["LINK-BH-01", "CU-01"],
-  "confidence": 0.82,
+  "affected_components": ["LINK-BH-01", "UEG-01"],
+  "topology_finding": "LINK-BH-01 is affected and lies upstream of the other affected component.",
   "evidence": [
-    {"component_id": "LINK-BH-01", "metric": "latency_ms", "at": "2026-01-01T03:12:00Z",
-     "observed_value": 85.0, "baseline_value": 12.0, "observation": "Latency increased above baseline"}
+    {"component_key": "LINK-BH-01", "metric": "latency_ms", "metric_label": "Latency", "unit": "ms",
+     "at": "2026-01-01T03:12:00Z", "observed_value": 85.0, "baseline_value": 12.0,
+     "observation": "Latency rose to 85 ms, usually 12 ms"}
   ],
-  "alternative_hypotheses": ["upstream_congestion"],
-  "recommended_checks": [{"check_id": "transport.packet_loss", "text": "Inspect transport-link packet loss"}],
+  "alternative_hypotheses": ["upstream_congestion", "du_saturation"],
+  "recommended_checks": [{"check_id": "transport.packet_loss", "text": "Inspect packet loss on the link …"}],
+  "hypotheses": [
+    {"hypothesis": "transport_link_degradation", "title": "Transport link degradation", "summary": "…",
+     "runbook_version": 1, "root_component": "LINK-BH-01", "score": 1.0,
+     "checks": [{"check_id": "transport.packet_loss", "expects": "…", "satisfied": true, "detail": "…"}]}
+  ],
+  "confidence": 1.0,
+  "confidence_parts": {"coverage": 1.0, "margin": 1.0, "completeness": 1.0, "abstain_threshold": 0.5},
   "abstained": false,
+  "abstain_reason": null,
   "provider": "demo",
   "is_fallback": false,
   "agent_version": "agent-demo-1.0.0"
 }
 ```
 
-`recommended_checks` use **check IDs from a controlled vocabulary** defined in runbooks so that check relevance can be scored deterministically.
+- `observed_value` is the stored value at `at`; `baseline_value` is the baseline of §6.2.
+- Evidence of a fault: every lasting change on the root component or below it that matches a symptom of its runbook. Evidence of `no_fault`: what raised the alarm.
+- `affected_components` are the components with evidence, nearest to the core first; empty for `no_fault`.
+- `alternative_hypotheses`: tested ones with at least one satisfied check, best first, then the runbook's `alternatives` that no runbook could test.
+- `recommended_checks` use **check IDs from the controlled vocabulary** of the runbooks, so that check relevance can be scored deterministically.
 
 ### 6.5 Runbooks
 
-Stored in `runbooks` (seeded from `backend/app/services/runbooks/catalog/*.md` with YAML front matter):
+Files in `backend/app/services/runbooks/catalog/*.md` with YAML front matter; the text below it is the summary shown to users:
 
 ```yaml
 fault_type: transport_link_degradation
 version: 1
-symptom_tags: [transport_link:latency_ms:up, transport_link:packet_loss_pct:up, ue_group:latency_ms:up]
+title: Transport link degradation
+component_type: transport_link          # where the cause would be; absent for no_fault
+symptom_tags: [transport_link:latency_ms:up, transport_link:packet_loss_pct:up, ue_group:latency_ms:up, …]
 confirmation_checks:
-  - id: transport.latency_above_baseline
-    rule: "transport_link.latency_ms deviation >= 3x baseline scale"
   - id: transport.packet_loss
-    rule: "transport_link.packet_loss_pct up"
-  - id: transport.downstream_latency
-    rule: "any downstream ue_group.latency_ms up"
+    expects: Packet loss on the link is higher than usual
+    rule: {at: root, metric: packet_loss_pct, change: up}
 alternatives: [upstream_congestion, du_saturation]
-safe_next_checks: [transport.packet_loss, transport.adjacent_latency]
+safe_next_checks:
+  - id: transport.adjacent_latency
+    text: Compare latency on the links before and after this one …
 ```
+
+| Rule | Satisfied when |
+|---|---|
+| `{at: root, metric, change}` | that metric has this lasting change on the suspected component; with `at_least`, its typical value also reaches that level |
+| `{at: users, metric, change}` | the same for more than half of the UE groups below it |
+| `{incident: short_lived}` | the incident lasted less than 10 points |
+| `{incident: no_lasting_change}` | no series of the context has a lasting change |
+| `{incident: users_unaffected}` | no UE group has lastingly higher latency or packet loss, or lower throughput |
+
+Runbooks are validated when loaded: metrics must exist for the component type, and every metric rule must also be a symptom tag. Investigations read the files, so a runbook always matches its agent version. The seed script copies them into the `runbooks` table for the public API.
 
 ---
 
@@ -429,6 +471,9 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 - Telemetry with `include_bounds=true` adds `bounds`: the lowest and highest value `stat` accepts per point (`null` for a side it does not watch).
 - `GET /incidents` is paged, newest run first, and filters by `run_id`, `severity`, `status`, `component_key`, and simulated time (`from`/`to`: incidents active at some moment of the range). `GET /incidents/{id}` adds the affected components and `allowed_statuses`; the evidence is `GET /simulations/{run_id}/detections?incident_id=`.
 - `PATCH /incidents/{id}` takes only `status`. Errors: `incident_not_found` (404, also when the run has expired); `invalid_status_transition`, `showcase_read_only` (409). Detecting on a showcase run is refused with the same code.
+- `POST /incidents/{id}/investigate` takes `{ "provider": "demo" }` (`llm` follows in Phase 8) and answers with the result at once: `{ "id", "incident_id", "created_at", "diagnosis" }`. There is one investigation per incident, agent version, and provider; asking again returns the stored one. `GET /incidents/{id}/investigation` returns the latest one, or 404 `investigation_not_found`. A showcase incident without a stored result returns 409 `showcase_read_only`.
+- Incidents carry `investigation`: headline, confidence, and `abstained` of the latest investigation, or `null`.
+- `GET /runbooks` returns `{ "items": [...] }` with the newest version per fault type; `GET /runbooks/{id}` one of them, or 404 `runbook_not_found`.
 - `GET /topologies/{id}/graph` and `GET /components/{id}` take an optional `run_id` for the status of components in that run; a run of another topology returns 422 `run_topology_mismatch`.
 - Rate limits return 429 `rate_limited`; a full demo returns 503 `run_capacity_reached`.
 - Hidden fields are never part of public response schemas (separate Pydantic models; no `exclude` tricks).
@@ -438,7 +483,7 @@ IDs: UUID v4 internally; human-friendly display IDs (`INC-0001`) derived per run
 ## 10. Jobs
 
 - `JobRunner` with one worker thread (`ThreadPoolExecutor(max_workers=1)`): jobs run one at a time in submission order, and the event loop keeps serving requests.
-- States: `queued → running → completed | failed`; `stage` for UI progress (`simulating`, `detecting`, `grouping`, `investigating`, `evaluating`).
+- States: `queued → running → completed | failed`; `stage` for UI progress (`simulating`, `detecting`, `grouping`, `evaluating`). Investigations are fast enough to answer within the request.
 - Detection has its own state (`detection_status`), so a failed or interrupted detection leaves the completed run and its telemetry usable and can be started again.
 - Startup: `running`/`queued` → `failed` ("interrupted by server restart"); delete expired visitor runs.
 

@@ -94,7 +94,7 @@ Keep in sync with `backend/app/core/versions.py`.
 | Statistical detector | `stat-1.0.0` | Phase 4 | First version |
 | Isolation Forest | `iforest-1.0.0` | Phase 4 | First version, model id `f36d70f5da73e418` |
 | Data-gap detector | `gap-1.0.0` | Phase 4 | First version |
-| Agent (demo) | `agent-demo-1.0.0` (planned) | — | — |
+| Agent (demo) | `agent-demo-1.0.0` | Phase 6 | First version, runbooks v1 |
 | Suites | `slice-v1`; `full-v1` (planned) | Phase 4 | Cases of `slice-v1` defined in code |
 
 ---
@@ -134,3 +134,17 @@ Per detector, all 30 cases (20 fault runs, 10 `normal_variation` runs):
 - Change: components are also related when one depends on the other (system_design §5.4).
 - Checked on seeds 101–105, because the rule was chosen while looking at seeds 1–5. Mean groups per run: backhaul 3.2 → 1.0, congestion 1.2 → 1.2, normal 0 → 0. The old rule was measured with a temporary script that is not in the repo.
 - Decision: adopted before the first release, so no version bump.
+
+### 2026-12-23 — First diagnoses (`agent-demo-1.0.0`, commit f63d382)
+
+`python -m scripts.measure_investigation`: every incident of the cases is diagnosed, and is right if both the cause and the root component are. The full scoring (evidence, checks, abstention) comes with Phase 7. An incident outside the fault window or its components counts as a false alarm, where `no_fault` is right.
+
+| Cases | Backhaul incidents right | Congestion incidents right | False alarms right | Unsure |
+|---|---|---|---|---|
+| `slice-v1` (seeds 1–5) | 10 of 10 | 11 of 12 | 5 of 5 | 0 |
+| seeds 101–105 | 10 of 10 | 12 of 12 | — | 0 |
+| seeds 10001–10045 | 90 of 90 | 99 of 103 | 20 of 20 | 0 |
+
+- The rules were chosen on seeds 201–215 only (30 of 30 backhaul, 36 of 37 congestion, 3 of 3 false alarms, 1 unsure).
+- All 5 wrong answers are "no fault" for a second congestion incident that covers only the last minutes of the fault. The first incident of the same run was diagnosed correctly.
+- Only two kinds of fault exist so far and they look very different, so these numbers say little about telling similar faults apart. That starts with Phase 8.
