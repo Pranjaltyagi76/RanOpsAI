@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from app.services.detection import gap, iforest, stat
+from app.services.detection import drift, gap, iforest, stat
 from app.services.detection.engine import DEFAULT_CONFIG
 
 
@@ -28,6 +28,11 @@ _TEXT = {
         "and alerts on combinations that are not.",
     ),
     gap.NAME: ("Data gap", "Alerts when a metric stops reporting for several points in a row."),
+    drift.NAME: (
+        "Slow drift",
+        "Compares the last minutes with an hour that ended an hour ago, and alerts on changes "
+        "too slow for the statistical detector.",
+    ),
 }
 
 

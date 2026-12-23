@@ -42,7 +42,7 @@ def main() -> int:
         for scenario, (telemetry, affected) in runs.items():
             found = detect(telemetry, components)
             groups[scenario].append(len(group_detections(found, case.topology.graph)))
-            for detector in ("all", "stat", "iforest", "gap"):
+            for detector in ("all", "stat", "iforest", "gap", "drift"):
                 result = score_case(
                     [d for d in found if detector in ("all", d.detector)],
                     affected=affected,

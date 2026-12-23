@@ -48,7 +48,7 @@ def _list(client: TestClient, run_id: str, **params) -> dict:
 def test_detectors_are_listed_with_version_and_settings(client: TestClient) -> None:
     items = {d["name"]: d for d in client.get("/api/v1/detectors").json()["items"]}
 
-    assert set(items) == {"stat", "iforest", "gap"}
+    assert set(items) == {"stat", "iforest", "gap", "drift"}
     assert items["stat"]["version"] == STAT_VERSION
     assert items["stat"]["parameters"]["threshold"] == 4
     assert items["iforest"]["parameters"]["training_seeds"] == [1000, 1019]

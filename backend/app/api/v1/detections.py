@@ -67,7 +67,7 @@ def list_detections(
     session: DbSession,
     component_id: uuid.UUID | None = None,
     incident_id: uuid.UUID | None = None,
-    detector: Literal["stat", "iforest", "gap"] | None = None,
+    detector: Literal["stat", "iforest", "gap", "drift"] | None = None,
     limit: Limit = 20,
     offset: Offset = 0,
 ) -> Page[DetectionResponse]:
