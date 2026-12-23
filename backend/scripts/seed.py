@@ -1,4 +1,4 @@
-"""Seed reference data: topologies and scenario definitions (public and hidden part).
+"""Seed reference data: topologies, scenario definitions (public and hidden part), and runbooks.
 
 Run from a developer machine, never on server start-up (ADR-12):
 
@@ -21,6 +21,8 @@ from app.models.public import NetworkComponent, ScenarioDefinition, Topology, To
 from app.services.evaluation import writer
 from app.services.faults.scenarios import SCENARIOS
 from app.services.faults.templates import TEMPLATES
+from app.services.runbooks import catalogue
+from app.services.runbooks import service as runbooks
 from app.services.topology.blueprints import BLUEPRINTS, TopologyBlueprint
 
 
@@ -115,6 +117,7 @@ def seed_all(session: Session) -> None:
     for blueprint in BLUEPRINTS:
         seed_topology(session, blueprint)
     seed_scenarios(session)
+    runbooks.seed(session)
 
 
 def main() -> int:
@@ -131,6 +134,7 @@ def main() -> int:
     for blueprint in BLUEPRINTS:
         print(f"{blueprint.key}: {len(blueprint.components)} components")
     print(f"scenarios: {len(SCENARIOS)}")
+    print(f"runbooks: {len(catalogue.runbooks())}")
     return 0
 
 
