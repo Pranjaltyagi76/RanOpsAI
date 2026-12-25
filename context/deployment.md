@@ -4,7 +4,7 @@
 |---|---|
 | Purpose | Step-by-step guide to deploy and operate the stack at zero cost, plus troubleshooting. |
 | Source | [`../RANOps_AI_PROJECT.md` §17](../RANOps_AI_PROJECT.md) |
-| Freshness | Free-tier facts checked **November 2026**. Re-check each provider's pricing/docs page before deploying and update the "Last verified" column. |
+| Freshness | Free-tier facts checked **December 2026**. Re-check each provider's pricing/docs page before deploying and update the "Last verified" column. |
 
 ---
 
@@ -12,9 +12,9 @@
 
 | Layer | Provider / plan | Key limits | Last verified |
 |---|---|---|---|
-| Frontend | Vercel Hobby | Personal, non-commercial use; static hosting | 2026-11 |
-| Backend | Render free web service | 750 instance-hours/month per workspace; spins down after 15 min without inbound traffic (cold start ~30–60 s); ephemeral filesystem; ~512 MB RAM, low CPU (verify) | 2026-11 |
-| Database | Neon free | 1 GB storage/project; 100 CU-hours/project/month; scale to zero; writes fail when storage is full (no overage billing) | 2026-11 |
+| Frontend | Vercel Hobby | Free; personal, non-commercial use; 100 GB data transfer and 100 deployments a day | 2026-12 |
+| Backend | Render free web service | 512 MB RAM, 0.1 CPU; 750 instance-hours/month per workspace; spins down after 15 min without inbound traffic, spin-up about one minute; ephemeral filesystem; no pre-deploy command | 2026-12 |
+| Database | Neon free | 1 GB storage/project; 100 CU-hours/project/month; scales to zero after 5 min; 5 GB egress/month; writes fail when storage is full, compute stops when hours run out (no overage billing) | 2026-12 |
 | CI / cron | GitHub Actions | Free for public repos; scheduled workflows are disabled after 60 days without repository activity | 2026-11 |
 | LLM (optional) | Gemini free tier / Groq free tier | Small, frequently changing daily quotas; check console | 2026-11 |
 
@@ -38,7 +38,7 @@ Put Render and Neon in the same geography to minimise DB latency:
 
 | Audience | Render region | Neon region |
 |---|---|---|
-| India / Asia reviewers | Singapore | AWS ap-southeast-1 (Singapore) |
+| India / Asia reviewers (**chosen**) | Singapore | AWS ap-southeast-1 (Singapore) |
 | US reviewers | Virginia (or Ohio) | AWS us-east-1 (or us-east-2) |
 | Europe reviewers | Frankfurt | AWS eu-central-1 |
 
@@ -53,27 +53,11 @@ Put Render and Neon in the same geography to minimise DB latency:
 
 ### 2.3 Render (backend)
 1. Sign up at render.com with GitHub (no card for free services).
-2. New → Web Service → connect `Pranjaltyagi76/RanOpsAI`.
-3. Settings:
+2. New → Blueprint → connect `Pranjaltyagi76/RanOpsAI`. Render reads [`render.yaml`](../render.yaml): a free Docker web service `ranops-ai-api` in Singapore, root directory `backend`, health check `/health`, deployed from `main` once CI has passed.
+3. Render asks for the two values the file leaves out: `DATABASE_URL` and `DIRECT_DATABASE_URL` from §2.2. It generates `ADMIN_TOKEN` itself.
+4. Wait for the first deploy. The Dockerfile `CMD` runs `alembic upgrade head` and then uvicorn, because free instances have no pre-deploy command. Open `https://ranops-ai-api.onrender.com/health/ready`: it answers 200 once the database is reachable.
 
-| Field | Value |
-|---|---|
-| Name | `ranops-ai-api` |
-| Region | from §2.1 |
-| Branch | `main` |
-| Root directory | `backend` |
-| Runtime | Docker |
-| Instance type | Free |
-| Health check path | `/health` |
-| Auto-deploy | On commit |
-
-4. Start command (in Dockerfile `CMD` or Render override):
-
-   ```text
-   sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"
-   ```
-
-5. Environment variables — see §3 (backend block).
+The Blueprint is the source of truth for plain settings: change them in `render.yaml`, not in the dashboard.
 
 ### 2.4 Vercel (frontend)
 1. Sign up at vercel.com with GitHub (Hobby).
@@ -86,14 +70,18 @@ Put Render and Neon in the same geography to minimise DB latency:
    { "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }] }
    ```
 
-6. After the first deploy, set Render `CORS_ORIGINS` to the exact production URL.
+6. `render.yaml` already allows `https://ranops-ai.vercel.app`. If Vercel gives the project another address, change `CORS_ORIGINS` there and push.
+7. Vite builds `VITE_API_BASE_URL` into the code, so set it before the first deploy, or redeploy after changing it.
 
 ### 2.5 Seed the database (from your machine)
+
+After the first Render deploy has created the tables. The variable lives only in this PowerShell window, so the URL never lands in a file:
 
 ```powershell
 cd backend
 $env:DIRECT_DATABASE_URL = "<direct neon url>"
-alembic upgrade head
+.venv\Scripts\Activate.ps1
+alembic upgrade head              # nothing to do if Render already migrated
 python -m scripts.seed            # topologies, scenarios, runbooks
 python -m scripts.benchmark --save-as-baseline   # what later benchmarks are compared with
 python -m scripts.benchmark --suite full-v1 --save-as-baseline

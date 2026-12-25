@@ -1,0 +1,30 @@
+# Render Blueprint for the backend (context/deployment.md §2.3). Free plan only.
+# Values marked `sync: false` are asked for once, when the Blueprint is created; they never go in git.
+services:
+  - type: web
+    name: ranops-ai-api
+    runtime: docker
+    plan: free
+    region: singapore # next to the Neon database in AWS ap-southeast-1; cannot be changed later
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health # never touches the database, so Neon can sleep
+    autoDeployTrigger: checksPass # deploy a commit on main only once CI has passed
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DEMO_MODE
+        value: "true"
+      - key: AI_PROVIDER
+        value: demo
+      - key: DATABASE_URL # Neon, pooled connection (host contains -pooler)
+        sync: false
+      - key: DIRECT_DATABASE_URL # Neon, direct connection, for migrations
+        sync: false
+      - key: CORS_ORIGINS # the Vercel production address, without a trailing slash
+        value: https://ranops-ai.vercel.app
+      - key: ADMIN_TOKEN # for the cleanup workflow (Phase 10); copy it to GitHub then
+        generateValue: true
