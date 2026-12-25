@@ -73,3 +73,52 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+
+  e2e:
+    name: Browser tests (Playwright, Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ranops
+          POSTGRES_PASSWORD: ranops
+          POSTGRES_DB: ranops_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ranops"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgresql+psycopg://ranops:ranops@localhost:5432/ranops_e2e
+      E2E_PYTHON: python
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: backend/.python-version
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      # The runner's Google Chrome is used (channel: chrome), so no browser download.
+      - name: Browser tests
+        working-directory: frontend
+        run: npm run e2e
+      - name: Keep the report of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
