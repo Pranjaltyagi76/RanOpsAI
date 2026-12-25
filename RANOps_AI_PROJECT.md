@@ -943,25 +943,27 @@ Build a **thin end-to-end slice first** (3 scenarios through simulation → dete
 
 ## 20. Definition of Done
 
-- [ ] Interactive simulated RAN topology (two seeded topologies, typed transport links).
-- [ ] Deterministic normal telemetry stored as compact series.
-- [ ] Ten fault/control scenarios plus Mystery incident mode.
-- [ ] Ground truth and fault configuration isolated in the `evaluation` schema, enforced by tests.
-- [ ] Statistical anomaly detector.
-- [ ] Isolation Forest detector (separate training seeds, no model files on disk).
-- [ ] Data-gap detector.
-- [ ] Grouped incidents.
-- [ ] Telemetry and topology evidence views.
-- [ ] Structured investigation with documented confidence and abstention.
-- [ ] Deterministic evaluator and benchmark comparisons.
-- [ ] HTML reports with print-to-PDF.
-- [ ] Demo mode without an AI key, with a pre-computed showcase.
-- [ ] Automated tests for critical workflows, running in GitHub Actions.
+- [x] Interactive simulated RAN topology (two seeded topologies, typed transport links).
+- [x] Deterministic normal telemetry stored as compact series.
+- [x] Ten fault/control scenarios plus Mystery incident mode.
+- [x] Ground truth and fault configuration isolated in the `evaluation` schema, enforced by tests.
+- [x] Statistical anomaly detector.
+- [x] Isolation Forest detector (separate training seeds, no model files on disk).
+- [x] Data-gap detector.
+- [x] Grouped incidents.
+- [x] Telemetry and topology evidence views.
+- [x] Structured investigation with documented confidence and abstention.
+- [x] Deterministic evaluator and benchmark comparisons.
+- [x] HTML reports with print-to-PDF.
+- [x] Demo mode without an AI key, with a pre-computed showcase.
+- [x] Automated tests for critical workflows, running in GitHub Actions.
 - [ ] Frontend deployed on Vercel Hobby.
 - [ ] FastAPI backend on Render free and PostgreSQL on Neon free.
 - [ ] Free-tier budget verified; no payment method required anywhere.
-- [ ] README explains setup, architecture, demo, free-hosting cold start, and limitations.
-- [ ] Clearly identified as an independent simulation, not an Airspan product.
+- [x] README explains setup, architecture, demo, free-hosting cold start, and limitations.
+- [x] Clearly identified as an independent simulation, not an Airspan product.
+
+Status 2026-12-25: everything but deployment is built and tested in CI; the three open items wait for the Neon, Render, and Vercel accounts ([`context/deployment.md`](context/deployment.md)).
 
 ## 21. Portfolio Positioning
 

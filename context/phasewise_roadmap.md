@@ -321,7 +321,7 @@ Tasks
 - [x] Jinja2 HTML reports (incident, benchmark) with print CSS.
 - [x] Loading, empty, error, success, and cold-start states on every page · error page for crashes.
 - [x] Responsive layout, from phones (360 px) up · dashboard metrics · README screenshots.
-- [ ] Feature the showcase run on the dashboard (it is seeded in Phase 11).
+- [x] Feature the showcase run on the dashboard (done in Phase 11).
 - [ ] Redeploy.
 
 Tests: report content before and after the evaluation · no hint of the fault before it · escaping and content policy · dashboard numbers match the lists.
@@ -385,5 +385,29 @@ Remaining issues:   Memory is measured on Windows, not in a 512 MB container: no
 
 ## Phase 11 — Final public release
 
-Tasks: seed showcase run + showcase benchmark from dev machine · enable cleanup (and optional keep-warm) workflows · verify free-tier budget · demo GIF/video in README · clean-browser E2E on public URLs · update README status table.
+Tasks
+- [x] `scripts.seed --showcase`: one scored backhaul-degradation run (seed 2001) and one `full-v1` benchmark, computed on the developer machine, never expiring, read-only, kept when seeded again.
+- [x] Dashboard card for the example · showcase benchmark listed first, labelled "Example" · its incident resolved, so it is not counted as active.
+- [x] Demo GIF in the README, from `frontend/scripts/record-demo.mjs`.
+- [x] Definition of Done (spec §20) checked: 16 of 19 met; the 3 open ones are the deployment.
+- [ ] Deploy (Phase 0), seed with `--showcase`, set `API_URL` and `ADMIN_TOKEN` for `cleanup.yml`.
+- [ ] Verify the free-tier budget on Render and Neon · keep-warm only if cold starts prove a problem.
+- [ ] Browser tests against the public URLs · README status table and live link.
+
+Tests: the showcase is complete, survives clean-up, refuses detection and status changes, is seeded once; the dashboard shows it, and nothing when there is none; the benchmark list puts it first.
 Acceptance: public demo works end-to-end with no paid service or API key; Definition of Done (spec §20) fully checked.
+
+Phase report, local part (2026-12-25):
+
+```text
+Changed files:      showcase seed script and test, dashboard service and schema, benchmark list
+                    order, dashboard card, Example badges, demo recording script, README demo and
+                    setup, .env.example, Definition of Done
+Commands run:       ruff, pytest, oxlint, tsc, Playwright, scripts.seed --showcase on a fresh
+                    database (twice), browser check of the dashboard, example run and benchmarks
+Results:            the showcase takes about 25 s to seed; its diagnosis is right (root cause,
+                    component overlap 100 %); the example benchmark finds 92.6 % of the root causes
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   Everything left needs the deployment: the accounts, the seed against Neon, the
+                    clean-up secrets, the budget check, and the browser tests on public URLs.
+```
