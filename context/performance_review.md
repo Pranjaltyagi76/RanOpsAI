@@ -133,5 +133,10 @@ SELECT pg_size_pretty(sum(pg_column_size(t.*))::bigint) FROM telemetry_series t 
 | 2026-12-23 | 9 | a206963 | local-windows (no Docker) | PB-01 | 121 MB working set after serving the dashboard and reports (115 MB before) | ✅ | Without simulations or detection. Indicative only |
 | 2026-12-23 | 9 | a206963 | local build | PB-15 | 115 KB gzip main chunk | ✅ |  |
 | 2026-12-23 | 9 | a206963 | local production build, headless Chrome 1280 × 900 | PB-16 | dashboard 220–284 ms, incident detail 352–364 ms (5 loads each, empty cache) | ✅ | No network distance; measure again on Vercel |
+| 2026-12-25 | 10 | c41aa55+ | local-windows (no Docker) | PB-02 | 243 MB peak working set: `scripts.resource_check`, a fresh process through simulate, detect, investigate, evaluate, incident report, `slice-v1` benchmark, its report, dashboard | ✅ | Now a test (`test_resources.py`); CI measures RSS on Linux. Indicative only |
+| 2026-12-25 | 10 | c41aa55+ | local PostgreSQL 16 | PB-12 | 155 KB telemetry per default `demo-medium` run (`pg_column_size`) | ✅ | Same check in `test_resources.py` |
+| 2026-12-25 | 10 | c41aa55+ | local PostgreSQL 16 | PB-13 | 42 MB database with 200 runs, the `MAX_VISITOR_RUNS` cap (telemetry 34 MB with indexes) | ✅ | Runs copied in SQL, not simulated |
+| 2026-12-25 | 10 | c41aa55+ | local-windows, local PostgreSQL 16, 200 runs | PB-10 | client time p50 / max of 10 warm requests: dashboard 49 / 52 ms, runs list 19 / 22 ms (last page too), incidents 22 / 26 ms, incident 21 / 23 ms, telemetry of one component 40 / 44 ms, incident report 75 / 78 ms | ✅ | Telemetry uses the (run, component, metric) index: 0.3 ms in the database |
+| 2026-12-25 | 10 | c41aa55+ | local-windows | PB-11 | 47.5 KB telemetry response before gzip (one component, 360 points); 12.4 KB with `max_points=100` | ✅ |  |
 
 Environment values: `local-docker-512m-0.1cpu`, `render-free`, `vercel`, `neon-free`.

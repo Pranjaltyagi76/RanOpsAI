@@ -75,7 +75,7 @@ All data shown is synthetic, from a local run with seed 10007.
 | 7 | Evaluation + benchmarks | 🔄 Built and tested locally — cloud deploy pending |
 | 8 | All 10 scenarios, Mystery mode, optional AI | 🔄 Built and tested locally (AI not yet with a real key) — cloud deploy pending |
 | 9 | Reports + polish | 🔄 Built and tested locally — cloud deploy pending |
-| 10 | Testing + hardening | ⏳ |
+| 10 | Testing + hardening | 🔄 Built and tested locally — CI run and cloud deploy pending |
 | 11 | Public release | ⏳ |
 
 Live demo: *coming after Phase 0.*
@@ -158,6 +158,12 @@ The frontend calls `http://localhost:8000` by default; override with `VITE_API_B
 ```powershell
 cd backend;  .venv\Scripts\ruff check .;  .venv\Scripts\ruff format --check .;  .venv\Scripts\python -m pytest -q
 cd frontend; npm run lint; npm run typecheck; npm run build
+```
+
+**Browser tests** need Google Chrome and a disposable PostgreSQL database, which they migrate and seed:
+
+```powershell
+cd frontend; $env:E2E_PYTHON = "..\backend\.venv\Scripts\python.exe"; $env:E2E_DATABASE_URL = "postgresql+psycopg://…"; npm run e2e
 ```
 
 Database tests are skipped unless the `DATABASE_URL` environment variable points at a disposable PostgreSQL database; CI always runs them.

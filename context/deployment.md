@@ -113,6 +113,7 @@ MAX_RUN_POINTS=720
 RUN_TTL_HOURS=24
 MAX_VISITOR_RUNS=200
 RATE_LIMIT_DEFAULT=120/minute
+TRUSTED_PROXY_HOPS=1        # proxies that append to X-Forwarded-For; the rate limits key on the entry they wrote
 ADMIN_TOKEN=<long random string>
 
 # ---------- Frontend (Vercel) ----------
@@ -139,25 +140,19 @@ Runs on every push to `main` and every pull request; cancels superseded runs.
 |---|---|
 | Backend | Python from `backend/.python-version` → `pip install` → `ruff check` + `ruff format --check` → Alembic `upgrade head`, `downgrade base`, `upgrade head` against a `postgres:16` service → `pytest -q` (with `DATABASE_URL` set, so the real readiness test runs) |
 | Frontend | Node from `frontend/.nvmrc` → `npm ci` → `npm run lint` (oxlint) → `npm run typecheck` → `npm run build` |
+| Browser tests | `postgres:16` service → backend requirements → `npm ci` → `npm run e2e`: Playwright builds the frontend, starts the backend (migrate, seed, uvicorn), and runs `frontend/e2e/` in the runner's Google Chrome, desktop and phone. A failure keeps the Playwright report for 7 days |
 
 Tests isolate themselves from CI environment variables (`tests/conftest.py`), so `DATABASE_URL` only reaches the tests that ask for it.
 
-### 4.2 `cleanup.yml`
+### 4.2 `cleanup.yml` (implemented — see [`.github/workflows/cleanup.yml`](../.github/workflows/cleanup.yml))
 
-```yaml
-name: Cleanup expired runs
-on:
-  schedule: [{ cron: "17 3 * * *" }]   # daily 03:17 UTC
-  workflow_dispatch:
-jobs:
-  cleanup:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          curl -fsS --max-time 120 -X POST \
-            -H "X-Admin-Token: ${{ secrets.ADMIN_TOKEN }}" \
-            "${{ vars.API_URL }}/api/v1/admin/cleanup"
-```
+Daily at 03:17 UTC, and by hand from the Actions tab: `POST {API_URL}/api/v1/admin/cleanup` with the header `X-Admin-Token`. It deletes expired visitor runs (with everything they own) and AI usage counters older than 30 days; showcase runs stay. It retries for about a minute and a half, because the first request may wake the free instance.
+
+To turn it on after the deploy, in GitHub → Settings → Secrets and variables → Actions:
+- Variables: `API_URL` = the Render address, without a trailing slash.
+- Secrets: `ADMIN_TOKEN` = the value Render generated (Render → service → Environment).
+
+Until both exist the job only prints a notice. Without `ADMIN_TOKEN` on the server the endpoint answers 503; with a wrong token, 403.
 
 ### 4.3 `keepwarm.yml` (optional)
 
@@ -192,6 +187,7 @@ Notes:
    - [ ] Phase's new workflow works end-to-end.
    - [ ] No CORS errors in the console.
    - [ ] Response bodies contain no hidden fields.
+   - [ ] Once, after the first deploy: Render logs show `"forwarded_hops": 1` on request lines. Render does not document its forwarding headers (checked 2026-12-25), so this is how to see that `TRUSTED_PROXY_HOPS=1` is right. With a different number, set the variable to it. The address the limits use is the entry that many places from the right of `X-Forwarded-For`; entries further left are written by the client and ignored.
 5. Record URLs, commit SHA, and measurements in the phase report ([`phasewise_roadmap.md`](phasewise_roadmap.md)) and [`performance_review.md`](performance_review.md).
 
 ### Rollback

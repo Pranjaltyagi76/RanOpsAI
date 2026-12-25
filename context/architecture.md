@@ -232,12 +232,12 @@ Conventions:
 | Configuration | `pydantic-settings` `Settings` object; all env vars in `.env.example`; frontend only reads `VITE_*` vars |
 | Logging | JSON-ish structured logs to stdout (Render captures); request id, path, status, duration; never log secrets or full DB URLs |
 | Errors | `AppError(code, message, status)` → global handler → error envelope; unexpected errors → 500 with generic message |
-| Rate limiting | slowapi keyed by client IP (respect `X-Forwarded-For` from Render's proxy) |
+| Rate limiting | slowapi keyed by client IP: the `X-Forwarded-For` entry written by the trusted proxy (`TRUSTED_PROXY_HOPS` from the right), never the leftmost one, which the client can forge |
 | CORS | `CORS_ORIGINS` exact + `CORS_ORIGIN_REGEX` for Vercel previews |
 | AI (optional) | proposes causes only, the rules verify them; key in the backend only, daily cap, fallback to the rules ([`system_design.md` §6.6](system_design.md)) |
 | Compression | `GZipMiddleware(minimum_size=1024)` |
 | Timing | middleware adds `X-Process-Time` header and logs it (input to performance review) |
-| Security | request size limit, admin token compare with `secrets.compare_digest`, no secrets in responses |
+| Security | 64 KB request body limit (413, also for chunked bodies), admin token compare with `secrets.compare_digest`, admin routes off without `ADMIN_TOKEN` and left out of the OpenAPI schema, no secrets in responses |
 
 ---
 

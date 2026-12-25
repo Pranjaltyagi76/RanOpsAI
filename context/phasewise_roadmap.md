@@ -350,8 +350,36 @@ Remaining issues:   Nobody but the developer has tried the app yet, so the accep
 
 ## Phase 10 — Testing and hardening
 
-Tasks: complete unit/integration/resource/E2E tests · input/size/rate limits · run expiry + `POST /admin/cleanup` + `cleanup.yml` · query optimisation · local benchmark CLI for larger suites.
+Tasks
+- [x] Browser tests (Playwright, installed Chrome): the whole workflow, the not-found page, the phone menu; a CI job runs them.
+- [x] Resource test: `scripts.resource_check` runs the workflow in a fresh process; a test holds it to the memory and storage budgets.
+- [x] 64 KB body limit (also chunked) · request ids checked before they are logged · rate limits key on the proxy's `X-Forwarded-For` entry, not a forgeable one.
+- [x] `POST /admin/cleanup` (token, off without one, hidden from the schema) · `cleanup.yml`, daily.
+- [x] Queries measured at the 200-run cap: all indexed, no change needed.
+- [x] `scripts.benchmark --seeds N` for larger suites.
+- [ ] CI run of the new browser-test job (after the push).
+- [ ] Check `TRUSTED_PROXY_HOPS` against the Render logs, and redeploy.
+
+Tests: admin token missing, wrong, right · clean-up keeps live and showcase runs and recent AI counters · bodies over 64 KB, chunked too · forged `X-Forwarded-For` still limited · client address for 0, 1, 2 proxies · run-length limits and unknown fields · the workflow in the browser fails on any page error or unexpected failed request.
 Acceptance: critical tests pass from clean setup and in CI; performance budgets met ([`performance_review.md`](performance_review.md)).
+
+Phase report (2026-12-25):
+
+```text
+Changed files:      admin router and clean-up job, body size and request id middleware, client
+                    address for the rate limits, Dockerfile (no --forwarded-allow-ips='*'),
+                    render.yaml, cleanup.yml, CI browser-test job, Playwright config and tests,
+                    resource check script and test, hardening tests, benchmark --seeds, docs
+Commands run:       ruff, pytest on a new UTF-8 PostgreSQL 16, oxlint, tsc, Playwright (desktop
+                    and phone Chrome), resource check, API timings against 200 runs
+Results:            404 backend tests and 3 browser tests pass; every measured budget is met
+                    (performance_review.md)
+Deployed:           not yet (waiting for the Phase 0 accounts)
+Remaining issues:   Memory is measured on Windows, not in a 512 MB container: no Docker here.
+                    Render does not document which X-Forwarded-For entry it writes;
+                    TRUSTED_PROXY_HOPS=1 is the usual case and must be checked in its logs.
+                    The browser-test job has not run in CI yet.
+```
 
 ---
 
