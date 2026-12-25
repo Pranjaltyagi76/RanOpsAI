@@ -80,12 +80,11 @@ After the first Render deploy has created the tables. The variable lives only in
 ```powershell
 cd backend
 $env:DIRECT_DATABASE_URL = "<direct neon url>"
-.venv\Scripts\Activate.ps1
-alembic upgrade head              # nothing to do if Render already migrated
-python -m scripts.seed            # topologies, scenarios, runbooks
-python -m scripts.benchmark --save-as-baseline   # what later benchmarks are compared with
-python -m scripts.benchmark --suite full-v1 --save-as-baseline
-python -m scripts.seed --showcase # Phase 11: showcase run + benchmark
+.venv\Scripts\alembic upgrade head        # nothing to do if Render already migrated
+.venv\Scripts\python -m scripts.seed            # topologies, scenarios, runbooks
+.venv\Scripts\python -m scripts.benchmark --save-as-baseline   # what later benchmarks are compared with
+.venv\Scripts\python -m scripts.benchmark --suite full-v1 --save-as-baseline
+.venv\Scripts\python -m scripts.seed --showcase # Phase 11: showcase run + benchmark
 ```
 
 The seed script is idempotent (upserts by key/version).
