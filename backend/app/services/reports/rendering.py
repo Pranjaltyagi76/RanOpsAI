@@ -16,9 +16,23 @@ NOTHING = "\N{EN DASH}"
 # The only script of a report. Its hash is in the policy below, so nothing else can run.
 PRINT_SCRIPT = "document.getElementById('print').onclick = () => window.print()"
 _HASH = base64.b64encode(hashlib.sha256(PRINT_SCRIPT.encode()).digest()).decode()
+# The app's icon (frontend/public/favicon.svg), inside the page: otherwise the browser asks the
+# backend for /favicon.ico, which does not exist. The policy allows data: images for it.
+_ICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">'
+    '<rect width="32" height="32" rx="7" fill="#0f172a"/>'
+    '<path d="M16 13v13M12 26h8" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>'
+    '<circle cx="16" cy="11" r="2.4" fill="#38bdf8"/>'
+    '<path d="M10.5 16.5a7.5 7.5 0 0 1 0-11M21.5 5.5a7.5 7.5 0 0 1 0 11" stroke="#38bdf8"'
+    ' stroke-width="2" stroke-linecap="round"/>'
+    '<path d="M7 20a12 12 0 0 1 0-18M25 2a12 12 0 0 1 0 18" stroke="#38bdf8"'
+    ' stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>'
+    "</svg>"
+)
+FAVICON = "data:image/svg+xml;base64," + base64.b64encode(_ICON_SVG.encode()).decode()
 HEADERS: Mapping[str, str] = {
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'unsafe-inline'; "
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
         f"script-src 'sha256-{_HASH}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -30,7 +44,12 @@ def render(template: str, **values: Any) -> str:
     return (
         _environment()
         .get_template(template)
-        .render(**values, print_script=PRINT_SCRIPT, generated_at=datetime.now(UTC))
+        .render(
+            **values,
+            print_script=PRINT_SCRIPT,
+            favicon=FAVICON,
+            generated_at=datetime.now(UTC),
+        )
     )
 
 

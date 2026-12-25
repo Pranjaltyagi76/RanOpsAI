@@ -101,6 +101,9 @@ def test_reports_escape_and_forbid_foreign_code(
     policy = response.headers["content-security-policy"]
     assert f"'sha256-{digest}'" in policy and "default-src 'none'" in policy
     assert "http://" not in response.text and "https://" not in response.text  # loads nothing
+    # The tab icon is inside the page too, so the browser does not ask for /favicon.ico.
+    assert '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,' in response.text
+    assert "img-src data:" in policy
 
 
 def test_missing_reports_are_pages_too(db_client: TestClient, db: Session, run_id: str) -> None:
