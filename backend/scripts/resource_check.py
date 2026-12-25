@@ -80,11 +80,12 @@ def _wait(client: TestClient, url: str, field: str) -> None:
             return
         if state == "failed":
             raise SystemExit(f"{url}: {field} failed")
-        time.sleep(0.2)
+        time.sleep(1)  # as the frontend polls; faster would run into the rate limit
     raise SystemExit(f"{url}: still not finished after {TIMEOUT_SECONDS} s")
 
 
-def workflow(client: TestClient, session: Session) -> tuple[uuid.UUID, uuid.UUID]:
+def workflow(client: TestClient, session: Session, made: list[uuid.UUID]) -> None:
+    """Appends the run's id and then the benchmark's to `made` as soon as they exist."""
     topology, target = session.execute(
         select(Topology.id, NetworkComponent.id)
         .join(Topology, Topology.id == NetworkComponent.topology_id)
@@ -96,6 +97,7 @@ def workflow(client: TestClient, session: Session) -> tuple[uuid.UUID, uuid.UUID
         "scenario": {"id": "backhaul_degradation", "target_component_id": str(target)},
     }
     run = _ok(client.post(f"{API}/simulations", json=body), 202)
+    made.append(uuid.UUID(run["id"]))
     run_url = f"{API}/simulations/{run['id']}"
     _wait(client, f"{run_url}/status", "status")
 
@@ -111,10 +113,10 @@ def workflow(client: TestClient, session: Session) -> tuple[uuid.UUID, uuid.UUID
         _ok(client.get(f"{API}/reports/incidents/{incidents[0]['id']}"))
 
     benchmark = _ok(client.post(f"{API}/benchmarks", json={"suite": "slice-v1"}), 202)
+    made.append(uuid.UUID(benchmark["id"]))
     _wait(client, f"{API}/benchmarks/{benchmark['id']}", "status")
     _ok(client.get(f"{API}/reports/benchmarks/{benchmark['id']}"))
     _ok(client.get(f"{API}/dashboard"))
-    return uuid.UUID(run["id"]), uuid.UUID(benchmark["id"])
 
 
 def main() -> int:
@@ -124,21 +126,26 @@ def main() -> int:
     with Session(get_engine()) as session, session.begin():
         seed_all(session)
 
+    made: list[uuid.UUID] = []
     with TestClient(create_app()) as client, Session(get_engine()) as session:
-        started = time.perf_counter()
-        run_id, benchmark_id = workflow(client, session)
-        seconds = time.perf_counter() - started
-        stored = session.scalar(
-            text(
-                "SELECT coalesce(sum(pg_column_size(t.*)), 0) FROM telemetry_series t"
-                " WHERE run_id = :id"
-            ),
-            {"id": run_id},
-        )
-        peak = peak_memory_mb()
-        session.execute(delete(SimulationRun).where(SimulationRun.id == run_id))
-        session.execute(delete(BenchmarkRun).where(BenchmarkRun.id == benchmark_id))
-        session.commit()
+        try:
+            started = time.perf_counter()
+            workflow(client, session, made)
+            seconds = time.perf_counter() - started
+            stored = session.scalar(
+                text(
+                    "SELECT coalesce(sum(pg_column_size(t.*)), 0) FROM telemetry_series t"
+                    " WHERE run_id = :id"
+                ),
+                {"id": made[0]},
+            )
+            peak = peak_memory_mb()
+        finally:
+            # Also after a failure: what is left behind would disturb other tests.
+            session.rollback()
+            session.execute(delete(SimulationRun).where(SimulationRun.id.in_(made)))
+            session.execute(delete(BenchmarkRun).where(BenchmarkRun.id.in_(made)))
+            session.commit()
 
     print(
         json.dumps(
