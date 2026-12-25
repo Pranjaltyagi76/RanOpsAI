@@ -30,6 +30,12 @@ RANOps AI simulates a small 5G / Open RAN network, breaks it on purpose, and che
 7. **Evaluate** the diagnosis against hidden ground truth that the investigator never sees.
 8. **Benchmark** detector and agent versions on fixed, seeded scenario suites and flag regressions.
 
+## Demo
+
+![A first visit: the finished example, its diagnosis and score, then a new RU failure detected](docs/demo.gif)
+
+A first visit, sped up 1.6 times: the finished example on the dashboard, its incident and score, then a radio unit failure of one's own, simulated and detected. Recorded locally with [`frontend/scripts/record-demo.mjs`](frontend/scripts/record-demo.mjs).
+
 ## Screenshots
 
 All data shown is synthetic, from a local run with seed 10007.
@@ -76,7 +82,7 @@ All data shown is synthetic, from a local run with seed 10007.
 | 8 | All 10 scenarios, Mystery mode, optional AI | 🔄 Built and tested locally (AI not yet with a real key) — cloud deploy pending |
 | 9 | Reports + polish | 🔄 Built and tested locally — cloud deploy pending |
 | 10 | Testing + hardening | 🔄 Built and tested locally — CI run and cloud deploy pending |
-| 11 | Public release | ⏳ |
+| 11 | Public release | 🔄 Showcase, demo GIF, and Definition of Done done locally — deployment pending |
 
 Live demo: *coming after Phase 0.*
 
@@ -142,6 +148,8 @@ The topology page needs PostgreSQL. Copy `.env.example` to `backend/.env`, set `
 .venv\Scripts\alembic upgrade head
 .venv\Scripts\python -m scripts.seed
 ```
+
+Add `--showcase` to also compute the finished example the dashboard features: one scored backhaul-degradation run and one benchmark (about 25 s, kept if it already exists).
 
 **Frontend** (http://localhost:5173)
 

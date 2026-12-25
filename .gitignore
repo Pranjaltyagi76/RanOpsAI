@@ -38,3 +38,6 @@ desktop.ini
 *.log
 tmp/
 benchmark-results/local/
+
+# Raw demo recording (frontend/scripts/record-demo.mjs); only docs/demo.gif is kept
+docs/demo/
