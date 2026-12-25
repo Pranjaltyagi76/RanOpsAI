@@ -112,6 +112,11 @@ function BenchmarksTable({ benchmarks }: { benchmarks: Benchmark[] }) {
                 >
                   {benchmark.name}
                 </Link>
+                {benchmark.is_showcase && (
+                  <Badge variant="secondary" className="ml-2">
+                    Example
+                  </Badge>
+                )}
                 {benchmark.is_baseline && (
                   <Badge variant="secondary" className="ml-2">
                     Baseline

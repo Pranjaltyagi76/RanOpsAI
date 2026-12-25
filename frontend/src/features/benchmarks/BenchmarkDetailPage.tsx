@@ -114,6 +114,7 @@ export default function BenchmarkDetailPage() {
         description="Every case is generated again from its seed, detected, diagnosed, and scored against the truth."
         actions={
           <span className="flex flex-wrap items-center gap-2">
+            {benchmark.is_showcase && <Badge variant="secondary">Example</Badge>}
             {benchmark.is_baseline && <Badge variant="secondary">Baseline</Badge>}
             <RunStatusBadge status={benchmark.status} />
             {benchmark.status === 'completed' && (

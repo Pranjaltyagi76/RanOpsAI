@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Activity, CircleCheck, Plus } from 'lucide-react'
+import { Activity, ArrowRight, CircleCheck, Plus, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
@@ -13,7 +13,7 @@ import { IncidentLinks } from '@/features/incidents/IncidentLinks'
 import { RunStatusBadge } from '@/features/simulations/RunStatusBadge'
 import { useBackendReady } from '@/hooks/useBackendWarmup'
 import { formatDateTime, formatNumber } from '@/lib/format'
-import type { Dashboard } from '@/types/dashboard'
+import type { Dashboard, Showcase } from '@/types/dashboard'
 import type { SimulationRun } from '@/types/simulation'
 import { dashboardQuery } from './queries'
 
@@ -144,6 +144,50 @@ function LatestRuns({ runs }: { runs: SimulationRun[] }) {
   )
 }
 
+/** What a first-time visitor sees at once, before running anything (RANOps_AI_PROJECT.md §14). */
+function ShowcaseCard({ showcase }: { showcase: Showcase }) {
+  const { run, incident, benchmark_id: benchmarkId } = showcase
+  const linkClass =
+    'inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4'
+  return (
+    <section aria-labelledby="showcase-heading">
+      <Card className="border-primary/40 bg-primary/5 py-5">
+        <CardContent className="flex flex-wrap items-center justify-between gap-4 px-5">
+          <div className="max-w-2xl space-y-1">
+            <h2 id="showcase-heading" className="flex items-center gap-2 text-base font-semibold">
+              <Sparkles aria-hidden className="size-4 text-primary" />
+              See a finished example first
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              A backhaul link of {run.topology_name} was degraded on purpose. This run was detected,
+              investigated, and scored in advance, so you can see every step without waiting. It
+              cannot be changed and is never deleted.
+            </p>
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {incident && (
+                <Link to={`/incidents/${incident.id}`} className={linkClass}>
+                  Its incident, {incident.display_id}
+                </Link>
+              )}
+              {benchmarkId && (
+                <Link to={`/benchmarks/${benchmarkId}`} className={linkClass}>
+                  An example benchmark
+                </Link>
+              )}
+            </p>
+          </div>
+          <Button asChild>
+            <Link to={`/simulations/${run.id}`}>
+              Open the example
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
+    </section>
+  )
+}
+
 function Overview({ data }: { data: Dashboard }) {
   if (data.simulations === 0)
     return (
@@ -162,6 +206,7 @@ function Overview({ data }: { data: Dashboard }) {
     )
   return (
     <>
+      {data.showcase && <ShowcaseCard showcase={data.showcase} />}
       <Metrics data={data} />
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
         <Panel

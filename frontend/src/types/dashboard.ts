@@ -12,6 +12,13 @@ export interface NetworkHealth {
   packet_loss_pct: number | null
 }
 
+/** A finished example: simulated, detected, investigated, and scored in advance. */
+export interface Showcase {
+  run: SimulationRun
+  incident: Incident | null
+  benchmark_id: string | null
+}
+
 export interface Dashboard {
   simulations: number
   unresolved_incidents: number
@@ -21,4 +28,6 @@ export interface Dashboard {
   latest_runs: SimulationRun[]
   /** Unresolved ones of high or critical severity. */
   severe_incidents: Incident[]
+  /** null until the showcase has been seeded */
+  showcase: Showcase | null
 }
