@@ -204,11 +204,11 @@ def execute_benchmark(
 def list_benchmarks(
     session: Session, *, limit: int, offset: int
 ) -> tuple[list[BenchmarkView], int]:
-    """Newest first."""
+    """The showcase first (it is what a first visitor should see), then newest first."""
     total = session.scalar(select(func.count()).select_from(BenchmarkRun))
     rows = session.execute(
         select(BenchmarkRun, _case_count())
-        .order_by(BenchmarkRun.created_at.desc(), BenchmarkRun.id)
+        .order_by(BenchmarkRun.is_showcase.desc(), BenchmarkRun.created_at.desc(), BenchmarkRun.id)
         .limit(limit)
         .offset(offset)
     )

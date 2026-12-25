@@ -1,12 +1,19 @@
 """Numbers for the start page, over all runs that have not expired."""
 
+import uuid
 from dataclasses import dataclass
 
 from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.core.enums import ComponentType, IncidentSeverity, IncidentStatus, JobStatus
-from app.models.public import DetectionResult, NetworkComponent, SimulationRun, TelemetrySeries
+from app.models.public import (
+    BenchmarkRun,
+    DetectionResult,
+    NetworkComponent,
+    SimulationRun,
+    TelemetrySeries,
+)
 from app.services.incidents import service as incidents
 from app.services.incidents.service import IncidentFilter, IncidentView
 from app.services.simulation import runs
@@ -29,6 +36,15 @@ class NetworkHealth:
 
 
 @dataclass(frozen=True)
+class Showcase:
+    """The pre-computed example (scripts/showcase.py), featured for first-time visitors."""
+
+    run: RunRow
+    incident: IncidentView | None
+    benchmark_id: uuid.UUID | None
+
+
+@dataclass(frozen=True)
 class Overview:
     simulations: int
     unresolved_incidents: int
@@ -36,6 +52,7 @@ class Overview:
     network: NetworkHealth | None  # of the newest completed run
     latest_runs: list[RunRow]
     severe_incidents: list[IncidentView]
+    showcase: Showcase | None
 
 
 def get_overview(session: Session) -> Overview:
@@ -53,6 +70,30 @@ def get_overview(session: Session) -> Overview:
         network=newest and _network_health(session, newest),
         latest_runs=latest_runs,
         severe_incidents=severe,
+        showcase=_showcase(session),
+    )
+
+
+def _showcase(session: Session) -> Showcase | None:
+    run_id = session.scalar(
+        select(SimulationRun.id)
+        .where(SimulationRun.is_showcase)
+        .order_by(SimulationRun.created_at)
+        .limit(1)
+    )
+    if run_id is None:
+        return None
+    first, _ = incidents.list_incidents(session, IncidentFilter(run_id=run_id), limit=1, offset=0)
+    benchmark_id = session.scalar(
+        select(BenchmarkRun.id)
+        .where(BenchmarkRun.is_showcase)
+        .order_by(BenchmarkRun.created_at)
+        .limit(1)
+    )
+    return Showcase(
+        run=runs.get_run(session, run_id),
+        incident=first[0] if first else None,
+        benchmark_id=benchmark_id,
     )
 
 

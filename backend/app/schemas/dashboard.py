@@ -1,5 +1,7 @@
 """Dashboard API contract."""
 
+import uuid
+
 from pydantic import BaseModel
 
 from app.schemas.incident import IncidentResponse
@@ -15,6 +17,14 @@ class NetworkHealthResponse(BaseModel):
     packet_loss_pct: float | None
 
 
+class ShowcaseResponse(BaseModel):
+    """A finished example: simulated, detected, investigated, and scored in advance."""
+
+    run: RunResponse
+    incident: IncidentResponse | None
+    benchmark_id: uuid.UUID | None
+
+
 class DashboardResponse(BaseModel):
     simulations: int
     unresolved_incidents: int
@@ -22,3 +32,4 @@ class DashboardResponse(BaseModel):
     network: NetworkHealthResponse | None  # None: no run has completed yet
     latest_runs: list[RunResponse]
     severe_incidents: list[IncidentResponse]  # unresolved ones of high or critical severity
+    showcase: ShowcaseResponse | None  # None until `scripts.seed --showcase` has run

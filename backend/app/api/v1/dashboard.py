@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from app.api.deps import DbSession
 from app.api.v1.incidents import incident_fields
 from app.api.v1.simulations import run_response
-from app.schemas.dashboard import DashboardResponse, NetworkHealthResponse
+from app.schemas.dashboard import DashboardResponse, NetworkHealthResponse, ShowcaseResponse
 from app.schemas.incident import IncidentResponse
 from app.services.dashboard import service
 
@@ -16,6 +16,7 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 def get_dashboard(session: DbSession) -> DashboardResponse:
     overview = service.get_overview(session)
     network = overview.network
+    showcase = overview.showcase
     return DashboardResponse(
         simulations=overview.simulations,
         unresolved_incidents=overview.unresolved_incidents,
@@ -31,4 +32,10 @@ def get_dashboard(session: DbSession) -> DashboardResponse:
         severe_incidents=[
             IncidentResponse(**incident_fields(view)) for view in overview.severe_incidents
         ],
+        showcase=showcase
+        and ShowcaseResponse(
+            run=run_response(showcase.run),
+            incident=showcase.incident and IncidentResponse(**incident_fields(showcase.incident)),
+            benchmark_id=showcase.benchmark_id,
+        ),
     )

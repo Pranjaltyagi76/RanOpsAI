@@ -227,7 +227,8 @@ def test_old_benchmarks_make_room_but_baselines_stay(
     assert db_client.post(URL, json={"suite": SUITE}).status_code == 202
 
     names = [item["name"] for item in db_client.get(URL).json()["items"]]
-    assert names == ["Default settings", *(f"{age} days old" for age in (1, 2, 5, 6))]
+    # The showcase is listed first, then newest first.
+    assert names == ["5 days old", "Default settings", *(f"{age} days old" for age in (1, 2, 6))]
 
 
 def test_errors_and_rate_limit(small: None, db_client: TestClient, db: Session) -> None:

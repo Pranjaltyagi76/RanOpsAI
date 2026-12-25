@@ -33,6 +33,7 @@ def test_an_empty_demo_has_nothing_to_show(db_client: TestClient) -> None:
         "network": None,
         "latest_runs": [],
         "severe_incidents": [],
+        "showcase": None,
     }
 
 

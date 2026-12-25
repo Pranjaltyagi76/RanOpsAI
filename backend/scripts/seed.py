@@ -3,11 +3,13 @@
 Run from a developer machine, never on server start-up (ADR-12):
 
     python -m scripts.seed
+    python -m scripts.seed --showcase   # also the showcase run and benchmark (scripts/showcase.py)
 
 Uses DIRECT_DATABASE_URL (falling back to DATABASE_URL). Idempotent: rows are upserted by their
 natural key, so ids stay stable across runs and existing simulation runs keep working.
 """
 
+import argparse
 import sys
 import uuid
 from typing import Any
@@ -121,6 +123,11 @@ def seed_all(session: Session) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Seed reference data.")
+    parser.add_argument(
+        "--showcase", action="store_true", help="also compute the showcase run and benchmark"
+    )
+    args = parser.parse_args()
     url = get_settings().migration_database_url
     if not url:
         print("Set DIRECT_DATABASE_URL (or DATABASE_URL) before seeding.", file=sys.stderr)
@@ -135,6 +142,17 @@ def main() -> int:
         print(f"{blueprint.key}: {len(blueprint.components)} components")
     print(f"scenarios: {len(SCENARIOS)}")
     print(f"runbooks: {len(catalogue.runbooks())}")
+
+    if args.showcase:
+        # Here, not at the top: it loads the detectors and the investigation workflow.
+        from scripts.benchmark import current_commit
+        from scripts.showcase import seed_showcase
+
+        with Session(engine, expire_on_commit=False) as session:
+            showcase = seed_showcase(session, get_settings(), current_commit())
+        engine.dispose()
+        state = "created" if showcase.created else "already there, kept"
+        print(f"showcase ({state}): run {showcase.run_id}, benchmark {showcase.benchmark_id}")
     return 0
 
 
