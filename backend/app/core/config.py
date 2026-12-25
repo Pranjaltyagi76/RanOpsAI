@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     run_ttl_hours: int = 24
     max_visitor_runs: int = 200
     rate_limit_default: str = "120/minute"
+    # Proxies in front of the app that append to X-Forwarded-For (Render: 1). The client is the
+    # entry this far from the right; anything further left was sent by the client and is not
+    # trusted. 0 ignores the header (no proxy).
+    trusted_proxy_hops: int = Field(default=1, ge=0, le=5)
     admin_token: str | None = Field(default=None, repr=False)
 
     # Set by Render; recorded with every benchmark.

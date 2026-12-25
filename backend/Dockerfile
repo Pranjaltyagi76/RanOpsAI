@@ -21,5 +21,6 @@ USER appuser
 
 EXPOSE 8000
 
-# Migrations run at start-up because pre-deploy commands may not be available on free instances.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]
+# Migrations run at start-up because free instances have no pre-deploy command.
+# No --forwarded-allow-ips='*': the app finds the client itself (TRUSTED_PROXY_HOPS).
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]

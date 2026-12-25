@@ -26,5 +26,7 @@ services:
         sync: false
       - key: CORS_ORIGINS # the Vercel production address, without a trailing slash
         value: https://ranops-ai.vercel.app
+      - key: TRUSTED_PROXY_HOPS # Render's proxy adds one X-Forwarded-For entry; check after deploy (deployment.md §5)
+        value: "1"
       - key: ADMIN_TOKEN # for the cleanup workflow (Phase 10); copy it to GitHub then
         generateValue: true

@@ -43,7 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
-    register_rate_limits(app, settings.rate_limit_default)
+    register_rate_limits(app, settings.rate_limit_default, settings.trusted_proxy_hops)
     register_request_middleware(app)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
