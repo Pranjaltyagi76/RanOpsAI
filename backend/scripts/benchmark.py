@@ -3,6 +3,7 @@
     python -m scripts.benchmark
     python -m scripts.benchmark --first-seed 101             # same cases, seeds nobody tuned on
     python -m scripts.benchmark --threshold 3.5              # other detector settings
+    python -m scripts.benchmark --suite full-v1 --seeds 10   # a larger suite: 100 cases
     python -m scripts.benchmark --save-as-baseline           # store it as the suite's reference
 
 Works in memory and needs no database, except with --save-as-baseline, which writes to
@@ -77,6 +78,7 @@ def main() -> int:
     parser.add_argument("--first-seed", type=int)
     parser.add_argument("--threshold", type=float, default=StatConfig.threshold)
     parser.add_argument("--persistence", type=int, default=StatConfig.persistence)
+    parser.add_argument("--seeds", type=int, help="how many seeds per case (default: the suite's)")
     parser.add_argument("--save-as-baseline", action="store_true")
     args = parser.parse_args()
 
@@ -85,13 +87,16 @@ def main() -> int:
         stat=StatConfig(threshold=args.threshold, persistence=args.persistence)
     )
     if args.save_as_baseline:
-        if args.first_seed is not None:
+        if args.first_seed is not None or args.seeds is not None:
             parser.error("a baseline needs the seeds of its suite")
         return save(suite.name, detectors)
 
-    if args.first_seed is not None:
-        suite = replace(suite, seeds=range(args.first_seed, args.first_seed + len(suite.seeds)))
-    print(f"cases of {suite.name}, seeds {suite.seeds.start}-{suite.seeds.stop - 1}")
+    if args.seeds is not None and not 1 <= args.seeds <= 99:
+        parser.error("--seeds must be between 1 and 99")
+    first = suite.seeds.start if args.first_seed is None else args.first_seed
+    count = len(suite.seeds) if args.seeds is None else args.seeds
+    suite = replace(suite, seeds=range(first, first + count))
+    print(f"{suite.size} cases of {suite.name}, seeds {first}-{first + count - 1}")
 
     started = time.perf_counter()
     scores: dict[str, list[RunScore]] = defaultdict(list)
