@@ -1,0 +1,30 @@
+name: Cleanup
+
+# Deletes expired visitor runs once a day (RANOps_AI_PROJECT.md §17).
+# Needs two repository settings: the variable API_URL (the Render address, no trailing slash)
+# and the secret ADMIN_TOKEN (the value Render generated). Until both exist the job does nothing.
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC, off the hour when scheduled jobs pile up
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      API_URL: ${{ vars.API_URL }}
+      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+    steps:
+      - name: Delete expired runs
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$ADMIN_TOKEN" ]; then
+            echo "::notice::API_URL or ADMIN_TOKEN is not set yet; nothing to clean."
+            exit 0
+          fi
+          # The first request may wake the free instance, which takes about a minute.
+          curl --fail-with-body --silent --show-error --retry 4 --retry-delay 20 \
+            --retry-all-errors --max-time 90 \
+            -X POST -H "X-Admin-Token: $ADMIN_TOKEN" "$API_URL/api/v1/admin/cleanup"
